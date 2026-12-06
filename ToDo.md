@@ -43,5 +43,6 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - **Milestone:** every clock can show its own kind of face, in its own colors
 - ⬜ Left for later: more ideas (e.g. 12/24 h, date line, sweeping vs. ticking second hand)
 
-## Wrap-up – Wiki ⬜
-- ⬜ One GIF per phase, 640×480, with an English heading in `wiki.md`
+## Wrap-up – Wiki ✅
+- ✅ One GIF per phase (1–5), 640×480, recorded from the finished app with `tools/make_gifs.py`
+- ✅ `wiki/wiki.md` with the English headings matching this file (Phase 0 has nothing to show)
