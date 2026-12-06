@@ -28,9 +28,11 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - ✅ 50 tests, browser check `tools/check_phase3.py`; clock numbers are now assigned per manager
 - **Milestone:** create and change clocks using the console only
 
-## Phase 4 – Restore and Mac app polish ⬜
-- ⬜ Checkbox "Restore clocks on start" (clocks, time zones, panel positions)
-- ⬜ Dock icon, application menu, window title
+## Phase 4 – Restore and Mac app polish ✅
+- ✅ Checkbox "Restore clocks on start" (off by default): saves clocks, time zones and panel positions/sizes automatically (debounced, only on change); restored only when no clock exists yet
+- ✅ Storage: private per-person document (db) with localStorage as fallback; corrupt data is ignored
+- ✅ Mac app: application menu (Edit, Clocks: New Clock Cmd+N, Show/Close All, Console Cmd+J, Restore Clocks on Start), Dock icon drawn from the clock geometry, window title "Clocks"; no Quit entry
+- ✅ 59 tests, browser check `tools/check_phase4.py` (with mocked db and desktop)
 - **Milestone:** restart the app, clocks are as you left them
 
 ## Phase 5 – Ideas (optional) ⬜

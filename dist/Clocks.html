@@ -16,6 +16,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 <style>
 #controller{display:flex;gap:10px;padding:15px 10px;background:var(--bar)}
 #controller button{width:100px;padding:6px 0}
+#restore-label{margin-left:auto;align-self:center;display:flex;align-items:center;gap:6px;color:#fff;font-weight:600;cursor:pointer;user-select:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}
 .clock{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#87CEFA}
 .clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -48,6 +49,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   <button id="btn-show" disabled>Show</button>
   <button id="btn-close" disabled>Close</button>
   <button id="btn-console" title="Show or hide the console">Console</button>
+  <label id="restore-label" title="Remember the clocks, their time zones and positions for the next start"><input type="checkbox" id="chk-restore"> Restore clocks on start</label>
 </header>
 <main id="stage"></main>
 <section id="console">
@@ -61,7 +63,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 
   // src/core/version.ts
   var APP_NAME = "Clocks";
-  var APP_VERSION = "0.4.0 (Phase 3)";
+  var APP_VERSION = "0.5.0 (Phase 4)";
 
   // src/core/time.ts
   var formatters = /* @__PURE__ */ new Map();
@@ -144,6 +146,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   var ClocksManager = class {
     list = [];
     listeners = /* @__PURE__ */ new Set();
+    layoutListeners = /* @__PURE__ */ new Set();
     adds = 0;
     nextId = 1;
     get items() {
@@ -194,10 +197,28 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     closeAll() {
       this.setAll(false);
     }
-    // Lage und Größe werden still gemerkt (kein Neuzeichnen der Oberfläche).
+    // Lage und Größe werden still gemerkt (kein Neuzeichnen der Oberfläche),
+    // nur wer das Layout speichert, wird über onLayout benachrichtigt.
     setBounds(id, bounds) {
       const clock = this.get(id);
-      if (clock) Object.assign(clock, bounds);
+      if (!clock) return;
+      const changed = clock.x !== bounds.x || clock.y !== bounds.y || clock.width !== bounds.width || clock.height !== bounds.height;
+      Object.assign(clock, bounds);
+      if (changed) for (const l of [...this.layoutListeners]) l();
+    }
+    // Gemerkte Uhren wiederherstellen (eine Änderungsmeldung für alle).
+    load(saved) {
+      for (const s of saved) {
+        const clock = createClock(this.nextId++, isValidTimeZone(s.timeZone) ? s.timeZone : localTimeZone());
+        Object.assign(clock, { visible: s.visible, x: s.x, y: s.y, width: s.width, height: s.height });
+        this.list.push(clock);
+      }
+      this.adds += saved.length;
+      if (saved.length > 0) this.emit();
+    }
+    onLayout(listener) {
+      this.layoutListeners.add(listener);
+      return () => this.layoutListeners.delete(listener);
     }
     onChange(listener) {
       this.listeners.add(listener);
@@ -266,6 +287,61 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     if (hits.length === 1) return { zone: hits[0] };
     if (hits.length === 0) return { error: `Unknown time zone "${input.trim()}".` };
     return { error: `"${input.trim()}" is ambiguous: ${hits.join(", ")}${hits.length === 6 ? ", \u2026" : ""}` };
+  }
+
+  // src/core/state.ts
+  var MAX_SAVED_CLOCKS = 24;
+  function emptyState() {
+    return { version: 1, restore: false, clocks: [] };
+  }
+  function snapshotState(manager, restore) {
+    if (!restore) return emptyState();
+    return {
+      version: 1,
+      restore: true,
+      clocks: manager.items.slice(0, MAX_SAVED_CLOCKS).map((c) => ({
+        timeZone: c.timeZone,
+        visible: c.visible,
+        x: c.x,
+        y: c.y,
+        width: c.width,
+        height: c.height
+      }))
+    };
+  }
+  function stateKey(state) {
+    return JSON.stringify(state);
+  }
+  var num = (v, min, max, fallback) => typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, min), max) : fallback;
+  function parseState(raw) {
+    let data = raw;
+    if (typeof data === "string") {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        return null;
+      }
+    }
+    if (typeof data !== "object" || data === null) return null;
+    const o = data;
+    if (o.version !== 1) return null;
+    const clocks = [];
+    if (Array.isArray(o.clocks)) {
+      for (const item of o.clocks.slice(0, MAX_SAVED_CLOCKS)) {
+        if (typeof item !== "object" || item === null) continue;
+        const c = item;
+        if (typeof c.timeZone !== "string" || !isValidTimeZone(c.timeZone)) continue;
+        clocks.push({
+          timeZone: c.timeZone,
+          visible: c.visible !== false,
+          x: num(c.x, -2e3, 1e4, 16),
+          y: num(c.y, 0, 1e4, 16),
+          width: num(c.width, 260, 4e3, 360),
+          height: num(c.height, 340, 4e3, 440)
+        });
+      }
+    }
+    return { version: 1, restore: o.restore === true, clocks };
   }
 
   // src/core/commands.ts
@@ -637,14 +713,6 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     };
   }
 
-  // src/core/format.ts
-  var pad = (n, w = 2) => String(n).padStart(w, "0");
-  function logLine(timestamp, timeZone) {
-    const t = zonedParts(timestamp, timeZone);
-    const text = `${pad(t.day)}.${pad(t.month)}.${t.year} ${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}.${pad(t.millisecond, 3)}`;
-    return `The time at "${zoneDisplayName(timestamp, timeZone)}" is ${text}`;
-  }
-
   // src/core/geometry.ts
   var REFERENCE_RADIUS = 200;
   function pointAt(angleDeg, length) {
@@ -683,6 +751,187 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       });
     }
     return lines;
+  }
+
+  // src/ui/icon.ts
+  function drawIcon(size = 256) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const g = c.getContext("2d");
+    const s = size / 256;
+    g.scale(s, s);
+    const r = 52;
+    g.beginPath();
+    g.roundRect(8, 8, 240, 240, r);
+    g.fillStyle = "#87CEFA";
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = "#5f9fd0";
+    g.stroke();
+    const mid = 128;
+    const R = 92;
+    g.strokeStyle = "#000";
+    g.lineWidth = 10;
+    g.beginPath();
+    g.arc(mid, mid, R, 0, Math.PI * 2);
+    g.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i * 30;
+      const p1 = pointAt(a, R - 22);
+      const p2 = pointAt(a, R);
+      g.lineWidth = i % 3 === 0 ? 9 : 6;
+      g.beginPath();
+      g.moveTo(mid + p1.x, mid + p1.y);
+      g.lineTo(mid + p2.x, mid + p2.y);
+      g.stroke();
+    }
+    const angles = handAngles({ hour: 10, minute: 9, second: 36, millisecond: 0 });
+    const hand = (angle, len, width, color) => {
+      const t = pointAt(angle, len);
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(mid, mid);
+      g.lineTo(mid + t.x, mid + t.y);
+      g.stroke();
+      return { x: mid + t.x, y: mid + t.y };
+    };
+    hand(angles.hour, R * 0.5, 13, "#000");
+    hand(angles.minute, R * 0.75, 11, "#000");
+    const tip = hand(angles.second, R * 0.68, 4, "#e00000");
+    g.fillStyle = "#e00000";
+    g.beginPath();
+    g.arc(tip.x, tip.y, 8, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#000";
+    g.beginPath();
+    g.arc(mid, mid, 11, 0, Math.PI * 2);
+    g.fill();
+    return c.toDataURL("image/png");
+  }
+
+  // src/ui/desktop.ts
+  async function setupDesktop(actions) {
+    if (typeof claude === "undefined") return null;
+    let desktop = null;
+    try {
+      desktop = await claude.use("desktop");
+    } catch {
+      return null;
+    }
+    if (!desktop?.Menu) return null;
+    try {
+      await desktop.app?.dock?.setIcon(drawIcon(256));
+    } catch (e) {
+      console.warn("Dock icon not set", e);
+    }
+    const template = () => [
+      { role: "editMenu" },
+      {
+        label: "Clocks",
+        submenu: [
+          { label: "New Clock", accelerator: "CmdOrCtrl+N", click: () => actions.add() },
+          { label: "Show All Clocks", click: () => actions.showAll() },
+          { label: "Close All Clocks", click: () => actions.closeAll() },
+          { type: "separator" },
+          {
+            label: "Console",
+            type: "checkbox",
+            checked: actions.consoleVisible(),
+            accelerator: "CmdOrCtrl+J",
+            click: () => {
+              actions.toggleConsole();
+              refresh();
+            }
+          },
+          {
+            label: "Restore Clocks on Start",
+            type: "checkbox",
+            checked: actions.restoreOn(),
+            click: () => {
+              actions.setRestore(!actions.restoreOn());
+              refresh();
+            }
+          }
+        ]
+      }
+    ];
+    const refresh = () => {
+      desktop.Menu.setApplicationMenu(template()).catch((e) => console.warn("Menu not set", e));
+    };
+    refresh();
+    return { refreshMenu: refresh };
+  }
+
+  // src/ui/store.ts
+  var LOCAL_KEY = "clocks.state";
+  var OPEN_TIMEOUT_MS = 4e3;
+  function withTimeout(p, ms, fallback) {
+    return new Promise((resolve) => {
+      const t = setTimeout(() => resolve(fallback), ms);
+      p.then(
+        (v) => {
+          clearTimeout(t);
+          resolve(v);
+        },
+        () => {
+          clearTimeout(t);
+          resolve(fallback);
+        }
+      );
+    });
+  }
+  async function openDoc() {
+    if (typeof claude === "undefined") return null;
+    try {
+      const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+      const id = user ? await user.id() : null;
+      if (!db || !id) return null;
+      return db.collection(`data/users/${id}`).doc("clocks");
+    } catch {
+      return null;
+    }
+  }
+  async function openStore() {
+    const doc = await withTimeout(openDoc(), OPEN_TIMEOUT_MS, null);
+    let chain = Promise.resolve();
+    return {
+      async load() {
+        if (doc) {
+          try {
+            const snap = await withTimeout(doc.get(), OPEN_TIMEOUT_MS, null);
+            const state = snap && snap.exists ? parseState(snap.data()) : null;
+            if (state) return state;
+          } catch {
+          }
+        }
+        try {
+          return parseState(localStorage.getItem(LOCAL_KEY));
+        } catch {
+          return null;
+        }
+      },
+      save(state) {
+        try {
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+        } catch {
+        }
+        if (doc) {
+          chain = chain.then(() => doc.set(JSON.parse(JSON.stringify(state))).catch(() => void 0));
+        }
+        return chain;
+      }
+    };
+  }
+
+  // src/core/format.ts
+  var pad = (n, w = 2) => String(n).padStart(w, "0");
+  function logLine(timestamp, timeZone) {
+    const t = zonedParts(timestamp, timeZone);
+    const text = `${pad(t.day)}.${pad(t.month)}.${t.year} ${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}.${pad(t.millisecond, 3)}`;
+    return `The time at "${zoneDisplayName(timestamp, timeZone)}" is ${text}`;
   }
 
   // src/ui/face.ts
@@ -1064,6 +1313,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     const btnShow = document.getElementById("btn-show");
     const btnClose = document.getElementById("btn-close");
     const btnConsole = document.getElementById("btn-console");
+    const chkRestore = document.getElementById("chk-restore");
     const stage = document.getElementById("stage");
     const manager = new ClocksManager();
     const zones = allTimeZones();
@@ -1102,6 +1352,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       options.intro
     );
     btnConsole.addEventListener("click", () => consoleView.toggle());
+    let menu = null;
     btnAdd.disabled = false;
     btnAdd.addEventListener("click", () => manager.add());
     btnShow.addEventListener("click", () => manager.showAll());
@@ -1116,6 +1367,51 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         if (panel.clock.visible) panel.view.update(now);
       }
     });
+    void (async () => {
+      const store = await openStore();
+      const saved = await store.load();
+      let lastKey = stateKey(saved ?? emptyState());
+      if (saved) {
+        chkRestore.checked = saved.restore;
+        if (saved.restore && !manager.hasItems()) manager.load(saved.clocks);
+      }
+      let timer = 0;
+      const flush = () => {
+        window.clearTimeout(timer);
+        const state = snapshotState(manager, chkRestore.checked);
+        const key = stateKey(state);
+        if (key === lastKey) return;
+        lastKey = key;
+        void store.save(state);
+      };
+      const schedule = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(flush, 400);
+      };
+      manager.onChange(schedule);
+      manager.onLayout(schedule);
+      chkRestore.addEventListener("change", () => {
+        flush();
+        menu?.refreshMenu();
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") flush();
+      });
+      window.addEventListener("pagehide", flush);
+      flush();
+      menu = await setupDesktop({
+        add: () => manager.add(),
+        showAll: () => manager.showAll(),
+        closeAll: () => manager.closeAll(),
+        toggleConsole: () => consoleView.toggle(),
+        consoleVisible: () => consoleView.visible,
+        restoreOn: () => chkRestore.checked,
+        setRestore: (on) => {
+          chkRestore.checked = on;
+          flush();
+        }
+      });
+    })();
   }
 
   // src/main.ts

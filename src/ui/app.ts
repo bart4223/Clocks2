@@ -1,6 +1,9 @@
 import { ClocksManager } from "../core/manager.ts";
 import { allTimeZones } from "../core/zones.ts";
+import { emptyState, snapshotState, stateKey } from "../core/state.ts";
 import { ConsoleView } from "./console.ts";
+import { setupDesktop } from "./desktop.ts";
+import { openStore } from "./store.ts";
 import { ClockPanel } from "./panel.ts";
 import { startTicker } from "./ticker.ts";
 
@@ -14,6 +17,7 @@ export function startApp(options: AppOptions): void {
   const btnShow = document.getElementById("btn-show") as HTMLButtonElement;
   const btnClose = document.getElementById("btn-close") as HTMLButtonElement;
   const btnConsole = document.getElementById("btn-console") as HTMLButtonElement;
+  const chkRestore = document.getElementById("chk-restore") as HTMLInputElement;
   const stage = document.getElementById("stage") as HTMLElement;
 
   const manager = new ClocksManager();
@@ -56,6 +60,7 @@ export function startApp(options: AppOptions): void {
     options.intro,
   );
   btnConsole.addEventListener("click", () => consoleView.toggle());
+  let menu: { refreshMenu(): void } | null = null;
 
   btnAdd.disabled = false;
   btnAdd.addEventListener("click", () => manager.add());
@@ -73,4 +78,52 @@ export function startApp(options: AppOptions): void {
       if (panel.clock.visible) panel.view.update(now);
     }
   });
+
+  // Wiederherstellen: erst laden, danach (und nur danach) automatisch speichern.
+  void (async () => {
+    const store = await openStore();
+    const saved = await store.load();
+    let lastKey = stateKey(saved ?? emptyState());
+    if (saved) {
+      chkRestore.checked = saved.restore;
+      if (saved.restore && !manager.hasItems()) manager.load(saved.clocks);
+    }
+    let timer = 0;
+    const flush = (): void => {
+      window.clearTimeout(timer);
+      const state = snapshotState(manager, chkRestore.checked);
+      const key = stateKey(state);
+      if (key === lastKey) return;
+      lastKey = key;
+      void store.save(state);
+    };
+    const schedule = (): void => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(flush, 400);
+    };
+    manager.onChange(schedule);
+    manager.onLayout(schedule);
+    chkRestore.addEventListener("change", () => {
+      flush();
+      menu?.refreshMenu();
+    });
+    // beim Beenden der App nicht auf den Zeitgeber warten
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flush();
+    });
+    window.addEventListener("pagehide", flush);
+    flush();
+    menu = await setupDesktop({
+      add: () => manager.add(),
+      showAll: () => manager.showAll(),
+      closeAll: () => manager.closeAll(),
+      toggleConsole: () => consoleView.toggle(),
+      consoleVisible: () => consoleView.visible,
+      restoreOn: () => chkRestore.checked,
+      setRestore: (on) => {
+        chkRestore.checked = on;
+        flush();
+      },
+    });
+  })();
 }
