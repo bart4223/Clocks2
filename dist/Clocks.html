@@ -21,7 +21,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .clock-face canvas{display:block}
 .clock-log{box-sizing:border-box;width:100%;flex:none;resize:none;border:0;border-top:3px solid var(--bar);background:#87CEFA;color:#111;font:12px ui-monospace,monospace;padding:6px}
-#log{box-sizing:border-box;width:100%;height:110px;resize:none;border:3px solid var(--bar);background:var(--log);color:var(--ink);font:12px ui-monospace,monospace;padding:6px}
+#console[hidden]{display:none}
+#log{display:block;box-sizing:border-box;width:100%;height:120px;resize:vertical;min-height:60px;border:3px solid var(--bar);background:var(--log);color:var(--ink);font:12px ui-monospace,monospace;padding:6px}
 .panel{position:absolute;display:flex;flex-direction:column;box-sizing:border-box;min-width:260px;min-height:340px;resize:both;overflow:hidden;background:var(--bar);border:3px solid var(--bar);box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .panel-title{display:flex;align-items:center;gap:6px;padding:4px 6px;background:#5f636b;color:#fff;font-weight:600;cursor:grab;user-select:none;touch-action:none}
 .panel-title span{flex:1}
@@ -34,14 +35,24 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .zone-item{display:flex;justify-content:space-between;gap:12px;padding:3px 8px;cursor:pointer}
 .zone-item.active{background:#2d6cdf;color:#fff}
 .zone-offset{opacity:.7}
+.console-line{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--log);border-top:2px solid var(--bar)}
+.console-prompt{font:700 14px ui-monospace,monospace}
+.console-input{flex:1;min-width:0;border:1px solid var(--bar);border-radius:3px;padding:4px 6px;font:13px ui-monospace,monospace}
+.console-list{position:fixed;z-index:100000;max-height:220px;overflow:auto;background:#fff;color:#111;border:1px solid #666;box-shadow:0 4px 12px rgba(0,0,0,.35);font:13px ui-monospace,monospace}
+.console-list[hidden]{display:none}
+.console-item{padding:3px 10px;cursor:pointer;white-space:nowrap}
+.console-item.active{background:#2d6cdf;color:#fff}
 </style>
 <header id="controller">
   <button id="btn-add" disabled>Add</button>
   <button id="btn-show" disabled>Show</button>
   <button id="btn-close" disabled>Close</button>
+  <button id="btn-console" title="Show or hide the console">Console</button>
 </header>
 <main id="stage"></main>
-<textarea id="log" readonly></textarea>
+<section id="console">
+  <textarea id="log" readonly></textarea>
+</section>
 <script>
 "use strict";
 (() => {
@@ -50,7 +61,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 
   // src/core/version.ts
   var APP_NAME = "Clocks";
-  var APP_VERSION = "0.3.0 (Phase 2)";
+  var APP_VERSION = "0.4.0 (Phase 3)";
 
   // src/core/time.ts
   var formatters = /* @__PURE__ */ new Map();
@@ -112,10 +123,9 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   }
 
   // src/core/clock.ts
-  var nextId = 1;
-  function createClock(timeZone = localTimeZone()) {
+  function createClock(id, timeZone = localTimeZone()) {
     return {
-      id: nextId++,
+      id,
       timeZone,
       color: "#000000",
       secondColor: "#ff0000",
@@ -135,6 +145,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     list = [];
     listeners = /* @__PURE__ */ new Set();
     adds = 0;
+    nextId = 1;
     get items() {
       return this.list;
     }
@@ -146,7 +157,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     }
     add(timeZone) {
       const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : localTimeZone();
-      const clock = createClock(zone);
+      const clock = createClock(this.nextId++, zone);
       const step = CASCADE_STEP * (this.adds++ % CASCADE_COUNT);
       clock.x = CASCADE_START + step;
       clock.y = CASCADE_START + step;
@@ -248,6 +259,374 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     }
     return null;
   }
+  function pickZone(input, zones) {
+    const exact = resolveZone(input, zones);
+    if (exact) return { zone: exact };
+    const hits = searchZones(input, zones, 6);
+    if (hits.length === 1) return { zone: hits[0] };
+    if (hits.length === 0) return { error: `Unknown time zone "${input.trim()}".` };
+    return { error: `"${input.trim()}" is ambiguous: ${hits.join(", ")}${hits.length === 6 ? ", \u2026" : ""}` };
+  }
+
+  // src/core/commands.ts
+  var CommandError = class extends Error {
+  };
+  var PARAM_HELP = {
+    clock: "number of a clock (see Clocks.List)",
+    zone: "time zone such as Asia/Tokyo; a unique part of the name works too",
+    command: "name of a command"
+  };
+  var pad2 = (n) => String(n).padStart(2, "0");
+  function clockById(ctx, arg) {
+    const clock = ctx.manager.get(Number(arg));
+    if (!clock) throw new CommandError(`No clock ${arg}.`);
+    return clock;
+  }
+  function zoneOrThrow(ctx, input) {
+    const pick = pickZone(input, ctx.zones);
+    if ("error" in pick) throw new CommandError(pick.error);
+    return pick.zone;
+  }
+  var plural = (n) => n === 1 ? "1 clock" : `${n} clocks`;
+  function usage(cmd) {
+    const params = cmd.params.map((p) => p.optional ? `[${p.name}]` : `<${p.name}>`);
+    return [cmd.name, ...params].join(" ");
+  }
+  var COMMANDS = [
+    {
+      name: "Clock.Add",
+      params: [{ name: "zone", kind: "zone", optional: true }],
+      description: "Add a clock, optionally in a time zone (default: local)",
+      run(ctx, args) {
+        const clock = ctx.manager.add(args[0] ? zoneOrThrow(ctx, args[0]) : void 0);
+        return [`Clock ${clock.id} added (${clock.timeZone}).`];
+      }
+    },
+    {
+      name: "Clock.Remove",
+      params: [{ name: "nr", kind: "clock" }],
+      description: "Remove a clock",
+      run(ctx, args) {
+        const clock = clockById(ctx, args[0]);
+        ctx.manager.remove(clock.id);
+        return [`Clock ${clock.id} removed.`];
+      }
+    },
+    {
+      name: "Clock.SetZone",
+      params: [
+        { name: "nr", kind: "clock" },
+        { name: "zone", kind: "zone" }
+      ],
+      description: "Set the time zone of a clock",
+      run(ctx, args) {
+        const clock = clockById(ctx, args[0]);
+        const zone = zoneOrThrow(ctx, args[1]);
+        ctx.manager.setTimeZone(clock.id, zone);
+        return [`Clock ${clock.id}: time zone set to ${zone}.`];
+      }
+    },
+    {
+      name: "Clocks.ShowAll",
+      params: [],
+      description: "Show all clocks",
+      run(ctx) {
+        if (!ctx.manager.hasItems()) return ["There are no clocks."];
+        ctx.manager.showAll();
+        return [`${plural(ctx.manager.items.length)} shown.`];
+      }
+    },
+    {
+      name: "Clocks.CloseAll",
+      params: [],
+      description: "Close all clocks (Clocks.ShowAll brings them back)",
+      run(ctx) {
+        if (!ctx.manager.hasItems()) return ["There are no clocks."];
+        ctx.manager.closeAll();
+        return [`${plural(ctx.manager.items.length)} closed.`];
+      }
+    },
+    {
+      name: "Clocks.List",
+      params: [],
+      description: "List all clocks with their current time",
+      run(ctx) {
+        if (!ctx.manager.hasItems()) return ["There are no clocks."];
+        const now = ctx.now();
+        return ctx.manager.items.map((c) => {
+          const t = zonedParts(now, c.timeZone);
+          return `Clock ${c.id}  ${c.timeZone}  ${pad2(t.hour)}:${pad2(t.minute)}:${pad2(t.second)}  ${c.visible ? "shown" : "closed"}`;
+        });
+      }
+    },
+    {
+      name: "Help",
+      params: [{ name: "command", kind: "command", optional: true }],
+      description: "List all commands, or describe one",
+      run(_ctx, args) {
+        if (args[0]) {
+          const cmd = findCommand(args[0]);
+          if (!cmd) throw new CommandError(unknownText(args[0]));
+          const lines = [usage(cmd), `  ${cmd.description}`];
+          for (const p of cmd.params) lines.push(`  ${p.name}${p.optional ? " (optional)" : ""}: ${PARAM_HELP[p.kind]}`);
+          return lines;
+        }
+        const width = Math.max(...COMMANDS.map((c) => usage(c).length));
+        return ["Commands (upper/lower case does not matter, // starts a comment):"].concat(
+          COMMANDS.map((c) => `  ${usage(c).padEnd(width)}  ${c.description}`)
+        );
+      }
+    },
+    {
+      name: "Clear",
+      params: [],
+      description: "Clear the console",
+      run() {
+        return [];
+      }
+    }
+  ];
+  function findCommand(name) {
+    const n = name.toLowerCase();
+    return COMMANDS.find((c) => c.name.toLowerCase() === n);
+  }
+  function unknownText(name) {
+    const n = name.toLowerCase();
+    const near = COMMANDS.filter((c) => c.name.toLowerCase().startsWith(n) || c.name.toLowerCase().includes(n)).map((c) => c.name);
+    return `Unknown command "${name}".` + (near.length ? ` Did you mean ${near.join(", ")}?` : " Type Help for a list.");
+  }
+  function parseLine(line) {
+    const cut = line.indexOf("//");
+    const text = (cut >= 0 ? line.slice(0, cut) : line).trim();
+    if (!text) return null;
+    const tokens = text.split(/\s+/);
+    const cmd = findCommand(tokens[0]);
+    if (!cmd) return { error: unknownText(tokens[0]) };
+    const rest = tokens.slice(1);
+    const args = [];
+    let used = 0;
+    for (let i = 0; i < cmd.params.length; i++) {
+      const p = cmd.params[i];
+      if (p.kind === "zone") {
+        const value = rest.slice(i).join(" ");
+        if (value) {
+          args.push(value);
+          used = rest.length;
+        }
+      } else if (i < rest.length) {
+        args.push(rest[i]);
+        used = i + 1;
+      }
+      if (args.length <= i && !p.optional) return { error: `Missing parameter <${p.name}>. Usage: ${usage(cmd)}` };
+      if (p.kind === "clock" && args[i] !== void 0 && !/^\d+$/.test(args[i])) {
+        return { error: `"${args[i]}" is not a clock number. Usage: ${usage(cmd)}` };
+      }
+    }
+    if (used < rest.length) return { error: `Too many parameters. Usage: ${usage(cmd)}` };
+    return { cmd, args };
+  }
+  function execute(line, ctx) {
+    const parsed = parseLine(line);
+    if (parsed === null) return { ok: true, lines: [], clear: false };
+    if ("error" in parsed) return { ok: false, lines: [`Error: ${parsed.error}`], clear: false };
+    try {
+      const lines = parsed.cmd.run(ctx, parsed.args);
+      return { ok: true, lines, clear: parsed.cmd.name === "Clear" };
+    } catch (e) {
+      if (e instanceof CommandError) return { ok: false, lines: [`Error: ${e.message}`], clear: false };
+      throw e;
+    }
+  }
+  var MAX_ITEMS = 8;
+  function complete(line, ctx) {
+    none: {
+      if (line.includes("//")) break none;
+      const m = /^(\s*)(\S*)(\s*)([\s\S]*)$/.exec(line);
+      const lead = m[1].length;
+      const word = m[2];
+      const gap = m[3];
+      if (gap === "") {
+        if (!word) break none;
+        return { from: lead, items: commandNames(word) };
+      }
+      const cmd = findCommand(word);
+      if (!cmd) break none;
+      const base = lead + word.length + gap.length;
+      const tokens = [...m[4].matchAll(/\S+/g)].map((t) => ({ text: t[0], start: base + (t.index ?? 0) }));
+      const endsWithSpace = /\s$/.test(line);
+      let index = endsWithSpace ? tokens.length : tokens.length - 1;
+      let start = endsWithSpace ? line.length : tokens[tokens.length - 1].start;
+      const zoneAt = cmd.params.findIndex((p) => p.kind === "zone");
+      if (zoneAt >= 0 && index >= zoneAt) {
+        index = zoneAt;
+        start = zoneAt < tokens.length ? tokens[zoneAt].start : line.length;
+      }
+      const param = cmd.params[index];
+      if (!param) break none;
+      const typed = line.slice(start);
+      let items = [];
+      if (param.kind === "clock") {
+        items = ctx.manager.items.map((c) => String(c.id)).filter((id) => id.startsWith(typed));
+      } else if (param.kind === "command") {
+        items = commandNames(typed);
+      } else {
+        items = searchZones(typed, ctx.zones, MAX_ITEMS);
+      }
+      if (items.length === 1 && items[0] === typed) items = [];
+      return { from: start, items: items.slice(0, MAX_ITEMS) };
+    }
+    return { from: 0, items: [] };
+  }
+  function commandNames(prefix) {
+    const p = prefix.toLowerCase();
+    const names = COMMANDS.map((c) => c.name);
+    const starts = names.filter((n) => n.toLowerCase().startsWith(p));
+    const contains = names.filter((n) => !n.toLowerCase().startsWith(p) && n.toLowerCase().includes(p));
+    const items = [...starts, ...contains];
+    return items.length === 1 && items[0] === prefix ? [] : items.slice(0, MAX_ITEMS);
+  }
+
+  // src/ui/console.ts
+  var MAX_OUTPUT_LINES = 500;
+  var ConsoleView = class {
+    constructor(root, output, context, intro) {
+      this.root = root;
+      this.output = output;
+      this.context = context;
+      const row = document.createElement("div");
+      row.className = "console-line";
+      const prompt = document.createElement("span");
+      prompt.className = "console-prompt";
+      prompt.textContent = "\u203A";
+      this.input = document.createElement("input");
+      this.input.className = "console-input";
+      this.input.type = "text";
+      this.input.spellcheck = false;
+      this.input.autocomplete = "off";
+      this.input.autocapitalize = "off";
+      this.input.setAttribute("aria-label", "Console command");
+      this.input.placeholder = "Type a command, Help lists them\u2026";
+      row.append(prompt, this.input);
+      this.list = document.createElement("div");
+      this.list.className = "console-list";
+      this.list.hidden = true;
+      this.root.append(row, this.list);
+      this.input.addEventListener("input", () => this.refresh());
+      this.input.addEventListener("keydown", (e) => this.onKey(e));
+      this.input.addEventListener("blur", () => this.hideList());
+      this.output.addEventListener("pointerup", () => {
+        if (!window.getSelection()?.toString()) this.input.focus();
+      });
+      this.print(intro);
+    }
+    root;
+    output;
+    context;
+    input;
+    list;
+    completion = { from: 0, items: [] };
+    active = 0;
+    history = [];
+    historyIndex = 0;
+    lines = [];
+    get visible() {
+      return !this.root.hidden;
+    }
+    setVisible(visible) {
+      this.root.hidden = !visible;
+      if (visible) this.input.focus();
+    }
+    toggle() {
+      this.setVisible(!this.visible);
+    }
+    print(lines) {
+      this.lines.push(...lines);
+      if (this.lines.length > MAX_OUTPUT_LINES) this.lines = this.lines.slice(-MAX_OUTPUT_LINES);
+      this.output.value = this.lines.join("\n");
+      this.output.scrollTop = this.output.scrollHeight;
+    }
+    run() {
+      const line = this.input.value;
+      this.input.value = "";
+      this.hideList();
+      if (line.trim() && this.history[this.history.length - 1] !== line) this.history.push(line);
+      this.historyIndex = this.history.length;
+      if (!line.trim()) return;
+      const result = execute(line, this.context);
+      if (result.clear) {
+        this.lines = [];
+        this.output.value = "";
+        return;
+      }
+      this.print([`\u203A ${line}`, ...result.lines]);
+    }
+    onKey(e) {
+      const open = !this.list.hidden;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        this.run();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        if (open) this.apply(this.completion.items[this.active]);
+      } else if (e.key === "Escape") {
+        if (open) {
+          e.preventDefault();
+          this.hideList();
+        }
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const d = e.key === "ArrowDown" ? 1 : -1;
+        if (open) {
+          const n = this.completion.items.length;
+          this.active = (this.active + d + n) % n;
+          this.renderList();
+        } else if (this.history.length > 0) {
+          this.historyIndex = Math.min(Math.max(this.historyIndex + d, 0), this.history.length);
+          this.input.value = this.history[this.historyIndex] ?? "";
+        }
+      }
+    }
+    refresh() {
+      this.completion = complete(this.input.value, this.context);
+      this.active = 0;
+      this.renderList();
+    }
+    apply(item) {
+      if (item === void 0) return;
+      const { from } = this.completion;
+      const first = this.input.value.slice(0, from).trim() === "";
+      let next = this.input.value.slice(0, from) + item;
+      if (first && (findCommand(item)?.params.length ?? 0) > 0) next += " ";
+      this.input.value = next;
+      this.refresh();
+    }
+    hideList() {
+      this.list.hidden = true;
+    }
+    renderList() {
+      const { items } = this.completion;
+      this.list.replaceChildren();
+      if (items.length === 0) {
+        this.hideList();
+        return;
+      }
+      items.forEach((item, i) => {
+        const el = document.createElement("div");
+        el.className = "console-item" + (i === this.active ? " active" : "");
+        el.textContent = item;
+        el.addEventListener("pointerdown", (ev) => {
+          ev.preventDefault();
+          this.apply(item);
+        });
+        this.list.appendChild(el);
+      });
+      const r = this.input.getBoundingClientRect();
+      this.list.style.left = `${r.left}px`;
+      this.list.style.bottom = `${window.innerHeight - r.top + 2}px`;
+      this.list.style.minWidth = `${Math.min(r.width, 280)}px`;
+      this.list.hidden = false;
+    }
+  };
 
   // src/core/angles.ts
   function handAngles(t) {
@@ -680,10 +1059,11 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   }
 
   // src/ui/app.ts
-  function startApp() {
+  function startApp(options) {
     const btnAdd = document.getElementById("btn-add");
     const btnShow = document.getElementById("btn-show");
     const btnClose = document.getElementById("btn-close");
+    const btnConsole = document.getElementById("btn-console");
     const stage = document.getElementById("stage");
     const manager = new ClocksManager();
     const zones = allTimeZones();
@@ -715,6 +1095,13 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       btnShow.disabled = !manager.hasItems();
       btnClose.disabled = !manager.hasItems();
     };
+    const consoleView = new ConsoleView(
+      document.getElementById("console"),
+      document.getElementById("log"),
+      { manager, zones, now: () => Date.now() },
+      options.intro
+    );
+    btnConsole.addEventListener("click", () => consoleView.toggle());
     btnAdd.disabled = false;
     btnAdd.addEventListener("click", () => manager.add());
     btnShow.addEventListener("click", () => manager.showAll());
@@ -732,11 +1119,9 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   }
 
   // src/main.ts
-  var log = document.getElementById("log");
-  log.value = `${welcome_default.trimEnd()}
-
-${APP_NAME} ${APP_VERSION}`;
-  startApp();
+  startApp({
+    intro: [...welcome_default.trimEnd().split(/\r?\n/), "", `${APP_NAME} ${APP_VERSION}`, "Type Help for a list of commands."]
+  });
 })();
 </script>
 </body>

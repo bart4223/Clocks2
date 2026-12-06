@@ -13,12 +13,10 @@ export interface Clock {
   height: number;
 }
 
-let nextId = 1;
-
-// Standardfarben der Vorlage: schwarz, Sekundenzeiger rot.
-export function createClock(timeZone: string = localTimeZone()): Clock {
+// Standardfarben der Vorlage: schwarz, Sekundenzeiger rot. Die Nummer vergibt der Manager.
+export function createClock(id: number, timeZone: string = localTimeZone()): Clock {
   return {
-    id: nextId++,
+    id,
     timeZone,
     color: "#000000",
     secondColor: "#ff0000",

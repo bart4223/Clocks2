@@ -15,8 +15,8 @@ test("Logzeile in anderer Zeitzone", () => {
 });
 
 test("Clock: Standardfarben und eindeutige Ids", () => {
-  const a = createClock("UTC");
-  const b = createClock("UTC");
+  const a = createClock(1, "UTC");
+  const b = createClock(2, "UTC");
   assert.notEqual(a.id, b.id);
   assert.equal(a.color, "#000000");
   assert.equal(a.secondColor, "#ff0000");

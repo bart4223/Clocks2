@@ -22,8 +22,10 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - Note: like the Java original, the app starts empty; use Add
 - **Milestone:** three clocks run in parallel and correctly, also across midnight
 
-## Phase 3 – Console ⬜
-- ⬜ Console docked at the bottom, command table, help, autocomplete
+## Phase 3 – Console ✅
+- ✅ Console docked at the bottom (output, input line, history with Up/Down, autocomplete with Tab/click, Console button shows/hides it)
+- ✅ Command table as the single source for parser, help and autocomplete: `Clock.Add [zone]`, `Clock.Remove <nr>`, `Clock.SetZone <nr> <zone>`, `Clocks.ShowAll`, `Clocks.CloseAll`, `Clocks.List`, `Help [command]`, `Clear`; zones accept a unique part of the name ("new york")
+- ✅ 50 tests, browser check `tools/check_phase3.py`; clock numbers are now assigned per manager
 - **Milestone:** create and change clocks using the console only
 
 ## Phase 4 – Restore and Mac app polish ⬜

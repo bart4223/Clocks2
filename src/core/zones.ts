@@ -49,3 +49,15 @@ export function resolveZone(input: string, zones: readonly string[]): string | n
   }
   return null;
 }
+
+export type ZonePick = { zone: string } | { error: string };
+
+// Für die Konsole: exakte Zone, sonst ein eindeutiger Treffer der Suche, sonst Fehlertext.
+export function pickZone(input: string, zones: readonly string[]): ZonePick {
+  const exact = resolveZone(input, zones);
+  if (exact) return { zone: exact };
+  const hits = searchZones(input, zones, 6);
+  if (hits.length === 1) return { zone: hits[0] };
+  if (hits.length === 0) return { error: `Unknown time zone "${input.trim()}".` };
+  return { error: `"${input.trim()}" is ambiguous: ${hits.join(", ")}${hits.length === 6 ? ", …" : ""}` };
+}

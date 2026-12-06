@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allTimeZones, resolveZone, searchZones } from "../src/core/zones.ts";
+import { allTimeZones, pickZone, resolveZone, searchZones } from "../src/core/zones.ts";
 import { zoneOffsetLabel } from "../src/core/time.ts";
 
 const ZONES = ["Africa/Cairo", "America/New_York", "Asia/Kolkata", "Asia/Tokyo", "Europe/Berlin", "Europe/London", "Pacific/Auckland", "UTC"];
@@ -45,4 +45,13 @@ test("Versatz-Label", () => {
   assert.equal(zoneOffsetLabel(winter, "Asia/Kolkata"), "UTC+5:30");
   assert.equal(zoneOffsetLabel(winter, "UTC"), "UTC");
   assert.equal(zoneOffsetLabel(winter, "America/New_York"), "UTC-5");
+});
+
+test("pickZone: exakt, eindeutiger Teilname, mehrdeutig, unbekannt", () => {
+  assert.deepEqual(pickZone("europe/berlin", ZONES), { zone: "Europe/Berlin" });
+  assert.deepEqual(pickZone("tokyo", ZONES), { zone: "Asia/Tokyo" });
+  assert.deepEqual(pickZone("new york", ZONES), { zone: "America/New_York" });
+  const amb = pickZone("asia", ZONES);
+  assert.ok("error" in amb && amb.error.includes("ambiguous"));
+  assert.deepEqual(pickZone("Mars", ZONES), { error: 'Unknown time zone "Mars".' });
 });

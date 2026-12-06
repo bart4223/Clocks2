@@ -15,6 +15,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.add_init_script(f"Date.now = () => {FIXED};")
     pg.goto(html)
+    pg.click("#btn-add")  # seit Phase 2 startet die App ohne Uhr
     pg.wait_for_timeout(500)
     print("clock log:", pg.input_value(".clock-log"))
     r = pg.evaluate("""() => {

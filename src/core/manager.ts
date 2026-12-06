@@ -20,6 +20,7 @@ export class ClocksManager {
   private readonly list: Clock[] = [];
   private readonly listeners = new Set<Listener>();
   private adds = 0;
+  private nextId = 1;
 
   get items(): readonly Clock[] {
     return this.list;
@@ -35,7 +36,7 @@ export class ClocksManager {
 
   add(timeZone?: string): Clock {
     const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : localTimeZone();
-    const clock = createClock(zone);
+    const clock = createClock(this.nextId++, zone);
     const step = CASCADE_STEP * (this.adds++ % CASCADE_COUNT);
     clock.x = CASCADE_START + step;
     clock.y = CASCADE_START + step;

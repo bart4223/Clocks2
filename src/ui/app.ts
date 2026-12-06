@@ -1,13 +1,19 @@
 import { ClocksManager } from "../core/manager.ts";
 import { allTimeZones } from "../core/zones.ts";
+import { ConsoleView } from "./console.ts";
 import { ClockPanel } from "./panel.ts";
 import { startTicker } from "./ticker.ts";
 
 // Verbindet Manager, Controller-Leiste und Panels (ersetzt Main/ClocksControllerStageController der Vorlage).
-export function startApp(): void {
+export interface AppOptions {
+  intro: string[]; // erste Zeilen der Konsole (Willkommenstext, Version)
+}
+
+export function startApp(options: AppOptions): void {
   const btnAdd = document.getElementById("btn-add") as HTMLButtonElement;
   const btnShow = document.getElementById("btn-show") as HTMLButtonElement;
   const btnClose = document.getElementById("btn-close") as HTMLButtonElement;
+  const btnConsole = document.getElementById("btn-console") as HTMLButtonElement;
   const stage = document.getElementById("stage") as HTMLElement;
 
   const manager = new ClocksManager();
@@ -42,6 +48,14 @@ export function startApp(): void {
     btnShow.disabled = !manager.hasItems();
     btnClose.disabled = !manager.hasItems();
   };
+
+  const consoleView = new ConsoleView(
+    document.getElementById("console") as HTMLElement,
+    document.getElementById("log") as HTMLTextAreaElement,
+    { manager, zones, now: () => Date.now() },
+    options.intro,
+  );
+  btnConsole.addEventListener("click", () => consoleView.toggle());
 
   btnAdd.disabled = false;
   btnAdd.addEventListener("click", () => manager.add());
