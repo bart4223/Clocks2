@@ -15,6 +15,7 @@ export class ClockView {
   private lastLog = -Infinity;
   private lastLogZone = "";
   private lastDpr = 0;
+  private lastBackground = "";
 
   constructor(readonly clock: Clock) {
     this.element = document.createElement("section");
@@ -47,6 +48,11 @@ export class ClockView {
 
   update(now: number): void {
     if ((window.devicePixelRatio || 1) !== this.lastDpr) this.fit();
+    if (this.lastBackground !== this.clock.background) {
+      // auch die Ränder neben dem quadratischen Zifferblatt
+      this.holder.style.background = this.clock.background;
+      this.lastBackground = this.clock.background;
+    }
     const t = zonedParts(now, this.clock.timeZone);
     this.face.render(handAngles(t));
     // gedrosselt, aber ein Zonenwechsel zeigt sich sofort

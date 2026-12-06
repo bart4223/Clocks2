@@ -1,3 +1,4 @@
+import { colorLabel, colorNames, parseColor } from "./colors.ts";
 import type { ClocksManager } from "./manager.ts";
 import { zonedParts } from "./time.ts";
 import { pickZone, searchZones } from "./zones.ts";
@@ -5,7 +6,7 @@ import { pickZone, searchZones } from "./zones.ts";
 // Befehlstabelle: einzige Quelle für Parser, Hilfe und Autovervollständigung
 // (wie die Skriptsprache bei Grids: Objekt.Methode Parameter).
 
-export type ParamKind = "clock" | "zone" | "command";
+export type ParamKind = "clock" | "zone" | "color" | "command";
 
 export interface ParamDef {
   name: string;
@@ -31,6 +32,7 @@ export class CommandError extends Error {}
 const PARAM_HELP: Record<ParamKind, string> = {
   clock: "number of a clock (see Clocks.List)",
   zone: "time zone such as Asia/Tokyo; a unique part of the name works too",
+  color: "a color name (Tab lists them), #rgb or #rrggbb",
   command: "name of a command",
 };
 
@@ -46,6 +48,12 @@ function zoneOrThrow(ctx: CommandContext, input: string): string {
   const pick = pickZone(input, ctx.zones);
   if ("error" in pick) throw new CommandError(pick.error);
   return pick.zone;
+}
+
+function colorOrThrow(input: string): string {
+  const color = parseColor(input);
+  if (!color) throw new CommandError(`Unknown color "${input}". Use a name (${colorNames().join(", ")}) or #rrggbb.`);
+  return color;
 }
 
 const plural = (n: number): string => (n === 1 ? "1 clock" : `${n} clocks`);
@@ -87,6 +95,34 @@ export const COMMANDS: CommandDef[] = [
       const zone = zoneOrThrow(ctx, args[1]);
       ctx.manager.setTimeZone(clock.id, zone);
       return [`Clock ${clock.id}: time zone set to ${zone}.`];
+    },
+  },
+  {
+    name: "Clock.SetColor",
+    params: [
+      { name: "nr", kind: "clock" },
+      { name: "color", kind: "color" },
+    ],
+    description: "Set the color of dial and hour/minute hands",
+    run(ctx, args) {
+      const clock = clockById(ctx, args[0]);
+      const color = colorOrThrow(args[1]);
+      ctx.manager.setColor(clock.id, color);
+      return [`Clock ${clock.id}: color set to ${colorLabel(color)}.`];
+    },
+  },
+  {
+    name: "Clock.SetSecondColor",
+    params: [
+      { name: "nr", kind: "clock" },
+      { name: "color", kind: "color" },
+    ],
+    description: "Set the color of the second hand",
+    run(ctx, args) {
+      const clock = clockById(ctx, args[0]);
+      const color = colorOrThrow(args[1]);
+      ctx.manager.setColor(clock.id, color, "secondColor");
+      return [`Clock ${clock.id}: second hand color set to ${colorLabel(color)}.`];
     },
   },
   {
@@ -252,6 +288,8 @@ export function complete(line: string, ctx: Pick<CommandContext, "manager" | "zo
     let items: string[] = [];
     if (param.kind === "clock") {
       items = ctx.manager.items.map((c) => String(c.id)).filter((id) => id.startsWith(typed));
+    } else if (param.kind === "color") {
+      items = colorNames().filter((n) => n.startsWith(typed.toLowerCase()));
     } else if (param.kind === "command") {
       items = commandNames(typed);
     } else {

@@ -1,12 +1,15 @@
 import type { Clock } from "../core/clock.ts";
 import type { Bounds } from "../core/manager.ts";
 import { ClockView } from "./clockview.ts";
+import { ColorPicker } from "./colorpicker.ts";
 import { ZonePicker } from "./zonepicker.ts";
 
 export interface PanelActions {
   onClose(): void;
   onRemove(): void;
   onZone(zone: string): void;
+  onColor(color: string): void;
+  onSecondColor(color: string): void;
   onBounds(bounds: Bounds): void;
   onFocus(): number; // liefert das nächste z-index
 }
@@ -20,6 +23,8 @@ export class ClockPanel {
   readonly view: ClockView;
   private readonly title: HTMLElement;
   private readonly picker: ZonePicker;
+  private readonly colorPicker: ColorPicker;
+  private readonly secondPicker: ColorPicker;
 
   constructor(
     readonly clock: Clock,
@@ -38,8 +43,13 @@ export class ClockPanel {
     bar.append(this.title, close, remove);
 
     this.picker = new ZonePicker(zones, (z) => actions.onZone(z));
+    this.colorPicker = new ColorPicker("Color", "Color of dial and hour/minute hands", (c) => actions.onColor(c));
+    this.secondPicker = new ColorPicker("Seconds", "Color of the second hand", (c) => actions.onSecondColor(c));
+    const colors = document.createElement("div");
+    colors.className = "panel-colors";
+    colors.append(this.colorPicker.element, this.secondPicker.element);
     this.view = new ClockView(clock);
-    this.element.append(bar, this.picker.element, this.view.element);
+    this.element.append(bar, this.picker.element, colors, this.view.element);
 
     this.element.style.left = `${clock.x}px`;
     this.element.style.top = `${clock.y}px`;
@@ -61,6 +71,8 @@ export class ClockPanel {
     this.title.textContent = `Clock ${this.clock.id}`;
     this.element.style.display = this.clock.visible ? "" : "none";
     this.picker.setValue(this.clock.timeZone);
+    this.colorPicker.setValue(this.clock.color);
+    this.secondPicker.setValue(this.clock.secondColor);
   }
 
   // Nach Größenänderung der Bühne wieder in den sichtbaren Bereich holen.

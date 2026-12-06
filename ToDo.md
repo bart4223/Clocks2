@@ -33,10 +33,11 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - ✅ Storage: private per-person document (db) with localStorage as fallback; corrupt data is ignored
 - ✅ Mac app: application menu (Edit, Clocks: New Clock Cmd+N, Show/Close All, Console Cmd+J, Restore Clocks on Start), Dock icon drawn from the clock geometry, window title "Clocks"; no Quit entry
 - ✅ 59 tests, browser check `tools/check_phase4.py` (with mocked db and desktop)
+- ✅ Color choice per clock: own palette picker in the panel for dial/hands, second hand and background, and console commands `Clock.SetColor`, `Clock.SetSecondColor`, `Clock.SetBackground` `<nr> <color>` (names, `#rgb`, `#rrggbb`; Tab lists names); colors are restored too; 65 tests, `tools/check_colors.py`
 - **Milestone:** restart the app, clocks are as you left them
 
 ## Phase 5 – Ideas (optional) ⬜
-- ⬜ More clock faces (digital, Roman, binary …), color choice, numerals
+- ⬜ More clock faces (digital, Roman, binary …), numerals
 
 ## Wrap-up – Wiki ⬜
 - ⬜ One GIF per phase, 640×480, with an English heading in `wiki.md`
