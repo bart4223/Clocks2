@@ -13,6 +13,7 @@ export class ClockView {
   private readonly holder: HTMLElement;
   private readonly log: HTMLTextAreaElement;
   private lastLog = -Infinity;
+  private lastLogZone = "";
   private lastDpr = 0;
 
   constructor(readonly clock: Clock) {
@@ -39,6 +40,7 @@ export class ClockView {
   private fit(): void {
     const w = this.holder.clientWidth;
     const h = this.holder.clientHeight;
+    if (w === 0 || h === 0) return; // Panel ist ausgeblendet; beim Einblenden meldet der Observer sich wieder
     this.lastDpr = window.devicePixelRatio || 1;
     this.face.resize(Math.min(w, h), this.lastDpr);
   }
@@ -47,9 +49,11 @@ export class ClockView {
     if ((window.devicePixelRatio || 1) !== this.lastDpr) this.fit();
     const t = zonedParts(now, this.clock.timeZone);
     this.face.render(handAngles(t));
-    if (now - this.lastLog >= LOG_INTERVAL_MS || now < this.lastLog) {
+    // gedrosselt, aber ein Zonenwechsel zeigt sich sofort
+    if (now - this.lastLog >= LOG_INTERVAL_MS || now < this.lastLog || this.lastLogZone !== this.clock.timeZone) {
       this.log.value = logLine(now, this.clock.timeZone);
       this.lastLog = now;
+      this.lastLogZone = this.clock.timeZone;
     }
   }
 }

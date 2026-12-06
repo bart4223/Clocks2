@@ -16,8 +16,10 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - ✅ Clock face and hands on canvas (face cached, hands per frame), smooth second hand, Retina, log line, one shared animation ticker
 - **Milestone:** one clock in local time, looks like the original
 
-## Phase 2 – Controller and several clocks ⬜
-- ⬜ Add / Show / Close, draggable panels, time zone search field, remove clock
+## Phase 2 – Controller and several clocks ✅
+- ✅ Add / Show / Close (Show/Close only active when clocks exist), draggable and resizable panels, time zone search field with autocomplete, close (✕) and remove (🗑) per clock
+- ✅ Core: `ClocksManager` (list, visibility, cascade positions, bounds), `zones` (search, resolve); 35 tests; browser check with three clocks (`tools/check_phase2.py`)
+- Note: like the Java original, the app starts empty; use Add
 - **Milestone:** three clocks run in parallel and correctly, also across midnight
 
 ## Phase 3 – Console ⬜

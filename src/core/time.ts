@@ -69,3 +69,10 @@ export function zoneDisplayName(timestamp: number, timeZone: string): string {
   }).formatToParts(timestamp);
   return parts.find((p) => p.type === "timeZoneName")?.value ?? timeZone;
 }
+
+// Kurzer Versatz zu UTC zum Zeitpunkt, z. B. "UTC+1", "UTC+5:30", "UTC".
+export function zoneOffsetLabel(timestamp: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" }).formatToParts(timestamp);
+  const v = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  return v.replace("GMT", "UTC").replace(/^UTC[+-]0(:00)?$/, "UTC");
+}
