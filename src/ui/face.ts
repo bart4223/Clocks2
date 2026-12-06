@@ -1,15 +1,16 @@
 import type { HandAngles } from "../core/angles.ts";
 import type { Clock } from "../core/clock.ts";
+import { romanNumeral } from "../core/faces.ts";
 import { pointAt, proportions, tickLines } from "../core/geometry.ts";
+import type { ZonedParts } from "../core/time.ts";
 
-// Schnittstelle für Zifferblätter: später weitere Arten (digital, römisch, …).
+// Schnittstelle für Zifferblätter: Analog (mit/ohne Ziffern), digital, binär.
 export interface ClockFace {
   resize(cssSize: number, dpr: number): void;
-  render(angles: HandAngles): void;
+  render(t: ZonedParts, angles: HandAngles): void;
 }
 
-// Hintergrund der Vorlage: Color.LIGHTSKYBLUE
-const BACKGROUND = "#87CEFA";
+export type Numerals = "none" | "arabic" | "roman";
 
 export class AnalogFace implements ClockFace {
   private readonly ctx: CanvasRenderingContext2D;
@@ -21,6 +22,7 @@ export class AnalogFace implements ClockFace {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly clock: Clock,
+    private readonly numerals: Numerals = "none",
   ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D nicht verfügbar");
@@ -37,7 +39,7 @@ export class AnalogFace implements ClockFace {
     this.cache = null;
   }
 
-  // Zifferblatt (Außenkreis und Striche) einmal zeichnen, nicht in jedem Bild.
+  // Zifferblatt (Außenkreis, Striche, Ziffern) einmal zeichnen, nicht in jedem Bild.
   private buildCache(): HTMLCanvasElement {
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
@@ -59,6 +61,17 @@ export class AnalogFace implements ClockFace {
       g.lineWidth = t.width;
       g.stroke();
     }
+    if (this.numerals !== "none") {
+      const roman = this.numerals === "roman";
+      g.fillStyle = this.clock.color;
+      g.font = `600 ${radius * (roman ? 0.15 : 0.19)}px system-ui, sans-serif`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      for (let h = 1; h <= 12; h++) {
+        const at = pointAt(h * 30, radius * 0.7);
+        g.fillText(roman ? romanNumeral(h) : String(h), mid + at.x, mid + at.y);
+      }
+    }
     this.cachedColor = this.clock.color;
     return c;
   }
@@ -76,14 +89,14 @@ export class AnalogFace implements ClockFace {
     return { x: mid + tip.x, y: mid + tip.y };
   }
 
-  render(angles: HandAngles): void {
+  render(_t: ZonedParts, angles: HandAngles): void {
     if (this.size === 0) return;
     if (!this.cache || this.cachedColor !== this.clock.color) this.cache = this.buildCache();
     const g = this.ctx;
     const p = proportions(this.size * 0.4);
     const mid = this.size / 2;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = BACKGROUND;
+    g.fillStyle = this.clock.background;
     g.fillRect(0, 0, this.size, this.size);
     g.drawImage(this.cache, 0, 0, this.size, this.size);
     this.hand(angles.hour, p.hourPointer, p.hourWidth, this.clock.color);

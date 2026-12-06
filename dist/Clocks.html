@@ -30,6 +30,10 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .panel-title button{border:0;border-radius:4px;background:#8a8f98;color:#fff;padding:2px 7px;cursor:pointer;font:inherit}
 .panel-title button:hover{background:#a3a8b1}
 .zonebar{padding:6px 8px;background:var(--bar)}
+.panel-faces{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 6px;background:var(--bar)}
+.panel-faces button{border:0;border-radius:4px;background:#8a8f98;color:#fff;padding:2px 8px;cursor:pointer;font:inherit;font-size:12px}
+.panel-faces button:hover{background:#a3a8b1}
+.panel-faces button.active{background:#1a73e8}
 .panel-colors{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 8px 6px;background:var(--bar);color:#fff;font-weight:600}
 .panel-color{display:flex;align-items:center;gap:6px}
 .color-button{width:36px;height:22px;padding:0;border:2px solid #fff;border-radius:3px;cursor:pointer}
@@ -70,7 +74,37 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 
   // src/core/version.ts
   var APP_NAME = "Clocks";
-  var APP_VERSION = "0.5.2 (Phase 4, colors)";
+  var APP_VERSION = "0.6.0 (Phase 5)";
+
+  // src/core/faces.ts
+  var FACE_KINDS = ["analog", "numerals", "roman", "digital", "binary"];
+  var DEFAULT_FACE = "analog";
+  var FACE_LABELS = {
+    analog: "Analog",
+    numerals: "1\u201312",
+    roman: "I\u2013XII",
+    digital: "Digital",
+    binary: "Binary"
+  };
+  function parseFace(input) {
+    const t = input.trim().toLowerCase();
+    return FACE_KINDS.includes(t) ? t : null;
+  }
+  function isFaceKind(v) {
+    return typeof v === "string" && FACE_KINDS.includes(v);
+  }
+  var ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+  function romanNumeral(n) {
+    return ROMAN[n - 1] ?? String(n);
+  }
+  var pad2 = (n) => String(n).padStart(2, "0");
+  function digitalText(t) {
+    return `${pad2(t.hour)}:${pad2(t.minute)}:${pad2(t.second)}`;
+  }
+  var BCD_BITS = [2, 4, 3, 4, 3, 4];
+  function bcdDigits(t) {
+    return [t.hour, t.minute, t.second].flatMap((v) => [Math.floor(v / 10), v % 10]);
+  }
 
   // src/core/colors.ts
   var NAMED_COLORS = {
@@ -179,6 +213,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       color: DEFAULT_COLOR,
       secondColor: DEFAULT_SECOND_COLOR,
       background: DEFAULT_BACKGROUND,
+      face: DEFAULT_FACE,
       visible: true,
       x: 16,
       y: 16,
@@ -242,6 +277,15 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       }
       return true;
     }
+    setFace(id, face) {
+      const clock = this.get(id);
+      if (!clock) return false;
+      if (clock.face !== face) {
+        clock.face = face;
+        this.emit();
+      }
+      return true;
+    }
     setVisible(id, visible) {
       const clock = this.get(id);
       if (clock && clock.visible !== visible) {
@@ -268,7 +312,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     load(saved) {
       for (const s of saved) {
         const clock = createClock(this.nextId++, isValidTimeZone(s.timeZone) ? s.timeZone : localTimeZone());
-        Object.assign(clock, { color: s.color, secondColor: s.secondColor, background: s.background, visible: s.visible, x: s.x, y: s.y, width: s.width, height: s.height });
+        Object.assign(clock, { color: s.color, secondColor: s.secondColor, background: s.background, face: s.face, visible: s.visible, x: s.x, y: s.y, width: s.width, height: s.height });
         this.list.push(clock);
       }
       this.adds += saved.length;
@@ -362,6 +406,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         color: c.color,
         secondColor: c.secondColor,
         background: c.background,
+        face: c.face,
         visible: c.visible,
         x: c.x,
         y: c.y,
@@ -398,6 +443,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
           color: hex(c.color, DEFAULT_COLOR),
           secondColor: hex(c.secondColor, DEFAULT_SECOND_COLOR),
           background: hex(c.background, DEFAULT_BACKGROUND),
+          face: isFaceKind(c.face) ? c.face : DEFAULT_FACE,
           visible: c.visible !== false,
           x: num(c.x, -2e3, 1e4, 16),
           y: num(c.y, 0, 1e4, 16),
@@ -416,9 +462,10 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     clock: "number of a clock (see Clocks.List)",
     zone: "time zone such as Asia/Tokyo; a unique part of the name works too",
     color: "a color name (Tab lists them), #rgb or #rrggbb",
+    face: `one of: ${FACE_KINDS.join(", ")}`,
     command: "name of a command"
   };
-  var pad2 = (n) => String(n).padStart(2, "0");
+  var pad22 = (n) => String(n).padStart(2, "0");
   function clockById(ctx, arg) {
     const clock = ctx.manager.get(Number(arg));
     if (!clock) throw new CommandError(`No clock ${arg}.`);
@@ -516,6 +563,21 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       }
     },
     {
+      name: "Clock.SetFace",
+      params: [
+        { name: "nr", kind: "clock" },
+        { name: "face", kind: "face" }
+      ],
+      description: "Set the kind of clock face (analog, numerals, roman, digital, binary)",
+      run(ctx, args) {
+        const clock = clockById(ctx, args[0]);
+        const face = parseFace(args[1]);
+        if (!face) throw new CommandError(`Unknown face "${args[1]}". Use one of: ${FACE_KINDS.join(", ")}.`);
+        ctx.manager.setFace(clock.id, face);
+        return [`Clock ${clock.id}: face set to ${face} (${FACE_LABELS[face]}).`];
+      }
+    },
+    {
       name: "Clocks.ShowAll",
       params: [],
       description: "Show all clocks",
@@ -544,7 +606,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         const now = ctx.now();
         return ctx.manager.items.map((c) => {
           const t = zonedParts(now, c.timeZone);
-          return `Clock ${c.id}  ${c.timeZone}  ${pad2(t.hour)}:${pad2(t.minute)}:${pad2(t.second)}  ${c.visible ? "shown" : "closed"}`;
+          return `Clock ${c.id}  ${c.timeZone}  ${pad22(t.hour)}:${pad22(t.minute)}:${pad22(t.second)}  ${c.visible ? "shown" : "closed"}`;
         });
       }
     },
@@ -658,6 +720,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         items = ctx.manager.items.map((c) => String(c.id)).filter((id) => id.startsWith(typed));
       } else if (param.kind === "color") {
         items = colorNames().filter((n) => n.startsWith(typed.toLowerCase()));
+      } else if (param.kind === "face") {
+        items = FACE_KINDS.filter((n) => n.startsWith(typed.toLowerCase()));
       } else if (param.kind === "command") {
         items = commandNames(typed);
       } else {
@@ -1049,8 +1113,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     return `The time at "${zoneDisplayName(timestamp, timeZone)}" is ${text}`;
   }
 
-  // src/ui/face.ts
-  var AnalogFace = class {
+  // src/ui/binaryface.ts
+  var BinaryFace = class {
     constructor(canvas, clock) {
       this.canvas = canvas;
       this.clock = clock;
@@ -1060,6 +1124,115 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     }
     canvas;
     clock;
+    ctx;
+    size = 0;
+    dpr = 1;
+    resize(cssSize, dpr) {
+      this.size = Math.max(1, Math.floor(cssSize));
+      this.dpr = dpr;
+      this.canvas.style.width = `${this.size}px`;
+      this.canvas.style.height = `${this.size}px`;
+      this.canvas.width = Math.round(this.size * dpr);
+      this.canvas.height = Math.round(this.size * dpr);
+    }
+    render(t, _angles) {
+      if (this.size === 0) return;
+      const g = this.ctx;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.fillStyle = this.clock.background;
+      g.fillRect(0, 0, this.size, this.size);
+      const digits = bcdDigits(t);
+      const cols = digits.length;
+      const gap = 0.25;
+      const pitch = this.size * 0.84 / (cols + 2 * gap);
+      const r = pitch * 0.36;
+      const left = (this.size - pitch * (cols + 2 * gap)) / 2 + pitch / 2;
+      const rows = 4;
+      const top = this.size / 2 - pitch * (rows - 1) / 2;
+      for (let c = 0; c < cols; c++) {
+        const color = c >= 4 ? this.clock.secondColor : this.clock.color;
+        const x = left + (c + Math.floor(c / 2) * gap) * pitch;
+        for (let bit = 0; bit < rows; bit++) {
+          const y = top + (rows - 1 - bit) * pitch;
+          const exists = bit < BCD_BITS[c];
+          if (!exists) continue;
+          const on = (digits[c] >> bit & 1) === 1;
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          if (on) {
+            g.fillStyle = color;
+            g.fill();
+          } else {
+            g.globalAlpha = 0.28;
+            g.lineWidth = Math.max(1, r * 0.25);
+            g.strokeStyle = color;
+            g.stroke();
+            g.globalAlpha = 1;
+          }
+        }
+      }
+    }
+  };
+
+  // src/ui/digitalface.ts
+  var DigitalFace = class {
+    constructor(canvas, clock) {
+      this.canvas = canvas;
+      this.clock = clock;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D nicht verf\xFCgbar");
+      this.ctx = ctx;
+    }
+    canvas;
+    clock;
+    ctx;
+    size = 0;
+    dpr = 1;
+    resize(cssSize, dpr) {
+      this.size = Math.max(1, Math.floor(cssSize));
+      this.dpr = dpr;
+      this.canvas.style.width = `${this.size}px`;
+      this.canvas.style.height = `${this.size}px`;
+      this.canvas.width = Math.round(this.size * dpr);
+      this.canvas.height = Math.round(this.size * dpr);
+    }
+    render(t, _angles) {
+      if (this.size === 0) return;
+      const g = this.ctx;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.fillStyle = this.clock.background;
+      g.fillRect(0, 0, this.size, this.size);
+      const text = digitalText(t);
+      const em = this.size * 0.17;
+      g.font = `600 ${em}px ui-monospace, Menlo, Consolas, monospace`;
+      g.textBaseline = "middle";
+      g.textAlign = "left";
+      const hm = text.slice(0, 5);
+      const ss = text.slice(5);
+      const wHm = g.measureText(hm).width;
+      const total = wHm + g.measureText(ss).width;
+      const x = (this.size - total) / 2;
+      const y = this.size / 2;
+      g.fillStyle = this.clock.color;
+      g.fillText(hm, x, y);
+      g.fillStyle = this.clock.secondColor;
+      g.fillText(ss, x + wHm, y);
+    }
+  };
+
+  // src/ui/face.ts
+  var AnalogFace = class {
+    constructor(canvas, clock, numerals = "none") {
+      this.canvas = canvas;
+      this.clock = clock;
+      this.numerals = numerals;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D nicht verf\xFCgbar");
+      this.ctx = ctx;
+    }
+    canvas;
+    clock;
+    numerals;
     ctx;
     cache = null;
     cachedColor = "";
@@ -1074,7 +1247,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       this.canvas.height = Math.round(this.size * dpr);
       this.cache = null;
     }
-    // Zifferblatt (Außenkreis und Striche) einmal zeichnen, nicht in jedem Bild.
+    // Zifferblatt (Außenkreis, Striche, Ziffern) einmal zeichnen, nicht in jedem Bild.
     buildCache() {
       const c = document.createElement("canvas");
       c.width = this.canvas.width;
@@ -1096,6 +1269,17 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         g.lineWidth = t.width;
         g.stroke();
       }
+      if (this.numerals !== "none") {
+        const roman = this.numerals === "roman";
+        g.fillStyle = this.clock.color;
+        g.font = `600 ${radius * (roman ? 0.15 : 0.19)}px system-ui, sans-serif`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        for (let h = 1; h <= 12; h++) {
+          const at = pointAt(h * 30, radius * 0.7);
+          g.fillText(roman ? romanNumeral(h) : String(h), mid + at.x, mid + at.y);
+        }
+      }
       this.cachedColor = this.clock.color;
       return c;
     }
@@ -1111,7 +1295,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       g.stroke();
       return { x: mid + tip.x, y: mid + tip.y };
     }
-    render(angles) {
+    render(_t, angles) {
       if (this.size === 0) return;
       if (!this.cache || this.cachedColor !== this.clock.color) this.cache = this.buildCache();
       const g = this.ctx;
@@ -1135,6 +1319,22 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     }
   };
 
+  // src/ui/faces.ts
+  function createFace(kind, canvas, clock) {
+    switch (kind) {
+      case "numerals":
+        return new AnalogFace(canvas, clock, "arabic");
+      case "roman":
+        return new AnalogFace(canvas, clock, "roman");
+      case "digital":
+        return new DigitalFace(canvas, clock);
+      case "binary":
+        return new BinaryFace(canvas, clock);
+      default:
+        return new AnalogFace(canvas, clock, "none");
+    }
+  }
+
   // src/ui/clockview.ts
   var LOG_INTERVAL_MS = 100;
   var ClockView = class {
@@ -1144,18 +1344,22 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       this.element.className = "clock";
       this.holder = document.createElement("div");
       this.holder.className = "clock-face";
-      const canvas = document.createElement("canvas");
-      this.holder.appendChild(canvas);
+      this.canvas = document.createElement("canvas");
+      this.holder.appendChild(this.canvas);
       this.log = document.createElement("textarea");
       this.log.className = "clock-log";
       this.log.readOnly = true;
       this.log.rows = 2;
       this.element.append(this.holder, this.log);
-      this.face = new AnalogFace(canvas, clock);
+      this.faceKind = clock.face;
+      this.face = createFace(clock.face, this.canvas, clock);
     }
     clock;
     element;
     face;
+    faceKind;
+    canvas;
+    lastSize = 0;
     holder;
     log;
     lastLog = -Infinity;
@@ -1172,7 +1376,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       const h = this.holder.clientHeight;
       if (w === 0 || h === 0) return;
       this.lastDpr = window.devicePixelRatio || 1;
-      this.face.resize(Math.min(w, h), this.lastDpr);
+      this.lastSize = Math.min(w, h);
+      this.face.resize(this.lastSize, this.lastDpr);
     }
     update(now) {
       if ((window.devicePixelRatio || 1) !== this.lastDpr) this.fit();
@@ -1180,8 +1385,13 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         this.holder.style.background = this.clock.background;
         this.lastBackground = this.clock.background;
       }
+      if (this.faceKind !== this.clock.face) {
+        this.faceKind = this.clock.face;
+        this.face = createFace(this.clock.face, this.canvas, this.clock);
+        if (this.lastSize > 0) this.face.resize(this.lastSize, this.lastDpr);
+      }
       const t = zonedParts(now, this.clock.timeZone);
-      this.face.render(handAngles(t));
+      this.face.render(t, handAngles(t));
       if (now - this.lastLog >= LOG_INTERVAL_MS || now < this.lastLog || this.lastLogZone !== this.clock.timeZone) {
         this.log.value = logLine(now, this.clock.timeZone);
         this.lastLog = now;
@@ -1418,8 +1628,15 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       const colors = document.createElement("div");
       colors.className = "panel-colors";
       colors.append(this.colorPicker.element, this.secondPicker.element, this.backgroundPicker.element);
+      const faces = document.createElement("div");
+      faces.className = "panel-faces";
+      for (const kind of FACE_KINDS) {
+        const b = this.button(FACE_LABELS[kind], `Face: ${FACE_LABELS[kind]}`, () => actions.onFace(kind));
+        this.faceButtons.set(kind, b);
+        faces.appendChild(b);
+      }
       this.view = new ClockView(clock);
-      this.element.append(bar, this.picker.element, colors, this.view.element);
+      this.element.append(bar, this.picker.element, faces, colors, this.view.element);
       this.element.style.left = `${clock.x}px`;
       this.element.style.top = `${clock.y}px`;
       this.element.style.width = `${clock.width}px`;
@@ -1438,6 +1655,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     colorPicker;
     secondPicker;
     backgroundPicker;
+    faceButtons = /* @__PURE__ */ new Map();
     // Erst nach dem Einfügen in die Bühne aufrufen.
     attach() {
       this.front();
@@ -1451,6 +1669,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       this.colorPicker.setValue(this.clock.color);
       this.secondPicker.setValue(this.clock.secondColor);
       this.backgroundPicker.setValue(this.clock.background);
+      for (const [kind, b] of this.faceButtons) b.classList.toggle("active", kind === this.clock.face);
     }
     // Nach Größenänderung der Bühne wieder in den sichtbaren Bereich holen.
     clamp() {
@@ -1554,6 +1773,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
             onZone: (zone) => manager.setTimeZone(clock.id, zone),
             onColor: (color) => manager.setColor(clock.id, color),
             onSecondColor: (color) => manager.setColor(clock.id, color, "secondColor"),
+            onFace: (face) => manager.setFace(clock.id, face),
             onBackground: (color) => manager.setColor(clock.id, color, "background"),
             onBounds: (b) => manager.setBounds(clock.id, b),
             onFocus: () => ++z

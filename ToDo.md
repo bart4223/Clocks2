@@ -36,8 +36,12 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - ✅ Color choice per clock: own palette picker in the panel for dial/hands, second hand and background, and console commands `Clock.SetColor`, `Clock.SetSecondColor`, `Clock.SetBackground` `<nr> <color>` (names, `#rgb`, `#rrggbb`; Tab lists names); colors are restored too; 65 tests, `tools/check_colors.py`
 - **Milestone:** restart the app, clocks are as you left them
 
-## Phase 5 – Ideas (optional) ⬜
-- ⬜ More clock faces (digital, Roman, binary …), numerals
+## Phase 5 – More clock faces ✅
+- ✅ Five faces per clock: Analog, numerals 1–12, Roman I–XII, Digital (HH:MM in the main color, :SS in the second color), Binary (BCD, 6 columns HH MM SS)
+- ✅ Face buttons in the panel and console command `Clock.SetFace <nr> <face>` (Tab completes); the face is restored with the clocks
+- ✅ Face interface now receives the time parts, so non-analog faces share the same ticker; 69 tests, browser check `tools/check_phase5.py`
+- **Milestone:** every clock can show its own kind of face, in its own colors
+- ⬜ Left for later: more ideas (e.g. 12/24 h, date line, sweeping vs. ticking second hand)
 
 ## Wrap-up – Wiki ⬜
 - ⬜ One GIF per phase, 640×480, with an English heading in `wiki.md`
