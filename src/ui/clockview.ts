@@ -1,0 +1,55 @@
+import { handAngles } from "../core/angles.ts";
+import type { Clock } from "../core/clock.ts";
+import { logLine } from "../core/format.ts";
+import { zonedParts } from "../core/time.ts";
+import { AnalogFace } from "./face.ts";
+
+// Die Logzeile der Vorlage wurde nur etwa alle 110 ms aktualisiert.
+const LOG_INTERVAL_MS = 100;
+
+export class ClockView {
+  readonly element: HTMLElement;
+  private readonly face: AnalogFace;
+  private readonly holder: HTMLElement;
+  private readonly log: HTMLTextAreaElement;
+  private lastLog = -Infinity;
+  private lastDpr = 0;
+
+  constructor(readonly clock: Clock) {
+    this.element = document.createElement("section");
+    this.element.className = "clock";
+    this.holder = document.createElement("div");
+    this.holder.className = "clock-face";
+    const canvas = document.createElement("canvas");
+    this.holder.appendChild(canvas);
+    this.log = document.createElement("textarea");
+    this.log.className = "clock-log";
+    this.log.readOnly = true;
+    this.log.rows = 2;
+    this.element.append(this.holder, this.log);
+    this.face = new AnalogFace(canvas, clock);
+  }
+
+  // Erst nach dem Einfügen in die Seite aufrufen: die Größe kommt vom Container.
+  attach(): void {
+    new ResizeObserver(() => this.fit()).observe(this.holder);
+    this.fit();
+  }
+
+  private fit(): void {
+    const w = this.holder.clientWidth;
+    const h = this.holder.clientHeight;
+    this.lastDpr = window.devicePixelRatio || 1;
+    this.face.resize(Math.min(w, h), this.lastDpr);
+  }
+
+  update(now: number): void {
+    if ((window.devicePixelRatio || 1) !== this.lastDpr) this.fit();
+    const t = zonedParts(now, this.clock.timeZone);
+    this.face.render(handAngles(t));
+    if (now - this.lastLog >= LOG_INTERVAL_MS || now < this.lastLog) {
+      this.log.value = logLine(now, this.clock.timeZone);
+      this.lastLog = now;
+    }
+  }
+}

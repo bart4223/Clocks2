@@ -11,9 +11,9 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - ✅ Playwright check of the empty page (no errors), published as artifact (desktop, db, user declared)
 - **Milestone:** empty `Clocks.html` builds and runs as an artifact
 
-## Phase 1 – Core + one analog clock ⬜
-- ⬜ `time`, `angles`, `geometry`, `format` with tests (golden values from the Java original)
-- ⬜ Clock face and hands on canvas, smooth second hand, Retina, log line
+## Phase 1 – Core + one analog clock ✅
+- ✅ `time`, `angles`, `geometry`, `format` with tests (golden values, plus a comparison with the Java integer formulas for all hours/minutes/seconds; 18 tests)
+- ✅ Clock face and hands on canvas (face cached, hands per frame), smooth second hand, Retina, log line, one shared animation ticker
 - **Milestone:** one clock in local time, looks like the original
 
 ## Phase 2 – Controller and several clocks ⬜

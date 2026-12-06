@@ -16,7 +16,11 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 <style>
 #controller{display:flex;gap:10px;padding:15px 10px;background:var(--bar)}
 #controller button{width:100px;padding:6px 0}
-#stage{flex:1;position:relative;overflow:hidden}
+#stage{flex:1;min-height:0;display:flex;padding:8px;overflow:hidden}
+.clock{flex:1;min-width:0;display:flex;flex-direction:column;background:#87CEFA;border:3px solid var(--bar)}
+.clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.clock-face canvas{display:block}
+.clock-log{box-sizing:border-box;width:100%;resize:none;border:0;border-top:3px solid var(--bar);background:#87CEFA;color:#111;font:12px ui-monospace,monospace;padding:6px}
 #log{box-sizing:border-box;width:100%;height:110px;resize:none;border:3px solid var(--bar);background:var(--log);color:var(--ink);font:12px ui-monospace,monospace;padding:6px}
 </style>
 <header id="controller">

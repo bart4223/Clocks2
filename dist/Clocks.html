@@ -16,7 +16,11 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 <style>
 #controller{display:flex;gap:10px;padding:15px 10px;background:var(--bar)}
 #controller button{width:100px;padding:6px 0}
-#stage{flex:1;position:relative;overflow:hidden}
+#stage{flex:1;min-height:0;display:flex;padding:8px;overflow:hidden}
+.clock{flex:1;min-width:0;display:flex;flex-direction:column;background:#87CEFA;border:3px solid var(--bar)}
+.clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.clock-face canvas{display:block}
+.clock-log{box-sizing:border-box;width:100%;resize:none;border:0;border-top:3px solid var(--bar);background:#87CEFA;color:#111;font:12px ui-monospace,monospace;padding:6px}
 #log{box-sizing:border-box;width:100%;height:110px;resize:none;border:3px solid var(--bar);background:var(--log);color:var(--ink);font:12px ui-monospace,monospace;padding:6px}
 </style>
 <header id="controller">
@@ -34,15 +38,276 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 
   // src/core/version.ts
   var APP_NAME = "Clocks";
-  var APP_VERSION = "0.1.0 (Phase 0)";
+  var APP_VERSION = "0.2.0 (Phase 1)";
+
+  // src/core/time.ts
+  var formatters = /* @__PURE__ */ new Map();
+  function formatterFor(timeZone) {
+    let f = formatters.get(timeZone);
+    if (!f) {
+      f = new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+      formatters.set(timeZone, f);
+    }
+    return f;
+  }
+  function zonedParts(timestamp, timeZone) {
+    const parts = formatterFor(timeZone).formatToParts(timestamp);
+    const get = (type) => {
+      const p = parts.find((x) => x.type === type);
+      return p ? Number(p.value) : 0;
+    };
+    return {
+      year: get("year"),
+      month: get("month"),
+      day: get("day"),
+      hour: get("hour") % 24,
+      minute: get("minute"),
+      second: get("second"),
+      millisecond: (timestamp % 1e3 + 1e3) % 1e3
+    };
+  }
+  function localTimeZone() {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  }
+  function zoneDisplayName(timestamp, timeZone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "long"
+    }).formatToParts(timestamp);
+    return parts.find((p) => p.type === "timeZoneName")?.value ?? timeZone;
+  }
+
+  // src/core/clock.ts
+  var nextId = 1;
+  function createClock(timeZone = localTimeZone()) {
+    return { id: nextId++, timeZone, color: "#000000", secondColor: "#ff0000" };
+  }
+
+  // src/core/angles.ts
+  function handAngles(t) {
+    return {
+      hour: t.hour % 12 * 30 + t.minute / 2,
+      minute: t.minute * 6 + t.second / 10,
+      second: (t.second * 1e3 + t.millisecond) * 6 / 1e3
+    };
+  }
+
+  // src/core/format.ts
+  var pad = (n, w = 2) => String(n).padStart(w, "0");
+  function logLine(timestamp, timeZone) {
+    const t = zonedParts(timestamp, timeZone);
+    const text = `${pad(t.day)}.${pad(t.month)}.${t.year} ${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}.${pad(t.millisecond, 3)}`;
+    return `The time at "${zoneDisplayName(timestamp, timeZone)}" is ${text}`;
+  }
+
+  // src/core/geometry.ts
+  var REFERENCE_RADIUS = 200;
+  function pointAt(angleDeg, length) {
+    const a = angleDeg * Math.PI / 180;
+    return { x: Math.sin(a) * length, y: -Math.cos(a) * length };
+  }
+  function proportions(radius) {
+    const s = radius / REFERENCE_RADIUS;
+    return {
+      radius,
+      scale: s,
+      hourStroke: radius / 7,
+      minuteStroke: radius / 20,
+      hourPointer: radius / 2,
+      minutePointer: radius * 150 / 200,
+      secondPointer: radius * 130 / 200,
+      hourWidth: 6 * s,
+      minuteWidth: 6 * s,
+      secondWidth: 2 * s,
+      secondBall: 5 * s,
+      centerDot: 10 * s,
+      outerWidth: 4 * s
+    };
+  }
+  function tickLines(radius) {
+    const p = proportions(radius);
+    const lines = [];
+    for (let i = 0; i < 60; i++) {
+      const isHour = i % 5 === 0;
+      const angle = i * 6;
+      lines.push({
+        from: pointAt(angle, radius - (isHour ? p.hourStroke : p.minuteStroke)),
+        to: pointAt(angle, radius),
+        width: (isHour ? 4 : 2) * p.scale,
+        isHour
+      });
+    }
+    return lines;
+  }
+
+  // src/ui/face.ts
+  var BACKGROUND = "#87CEFA";
+  var AnalogFace = class {
+    constructor(canvas, clock) {
+      this.canvas = canvas;
+      this.clock = clock;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D nicht verf\xFCgbar");
+      this.ctx = ctx;
+    }
+    canvas;
+    clock;
+    ctx;
+    cache = null;
+    cachedColor = "";
+    size = 0;
+    dpr = 1;
+    resize(cssSize, dpr) {
+      this.size = Math.max(1, Math.floor(cssSize));
+      this.dpr = dpr;
+      this.canvas.style.width = `${this.size}px`;
+      this.canvas.style.height = `${this.size}px`;
+      this.canvas.width = Math.round(this.size * dpr);
+      this.canvas.height = Math.round(this.size * dpr);
+      this.cache = null;
+    }
+    // Zifferblatt (Außenkreis und Striche) einmal zeichnen, nicht in jedem Bild.
+    buildCache() {
+      const c = document.createElement("canvas");
+      c.width = this.canvas.width;
+      c.height = this.canvas.height;
+      const g = c.getContext("2d");
+      g.scale(this.dpr, this.dpr);
+      const radius = this.size * 0.4;
+      const p = proportions(radius);
+      const mid = this.size / 2;
+      g.strokeStyle = this.clock.color;
+      g.lineWidth = p.outerWidth;
+      g.beginPath();
+      g.arc(mid, mid, radius, 0, Math.PI * 2);
+      g.stroke();
+      for (const t of tickLines(radius)) {
+        g.beginPath();
+        g.moveTo(mid + t.from.x, mid + t.from.y);
+        g.lineTo(mid + t.to.x, mid + t.to.y);
+        g.lineWidth = t.width;
+        g.stroke();
+      }
+      this.cachedColor = this.clock.color;
+      return c;
+    }
+    hand(angle, length, width, color) {
+      const g = this.ctx;
+      const mid = this.size / 2;
+      const tip = pointAt(angle, length);
+      g.beginPath();
+      g.moveTo(mid, mid);
+      g.lineTo(mid + tip.x, mid + tip.y);
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+      return { x: mid + tip.x, y: mid + tip.y };
+    }
+    render(angles) {
+      if (this.size === 0) return;
+      if (!this.cache || this.cachedColor !== this.clock.color) this.cache = this.buildCache();
+      const g = this.ctx;
+      const p = proportions(this.size * 0.4);
+      const mid = this.size / 2;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.fillStyle = BACKGROUND;
+      g.fillRect(0, 0, this.size, this.size);
+      g.drawImage(this.cache, 0, 0, this.size, this.size);
+      this.hand(angles.hour, p.hourPointer, p.hourWidth, this.clock.color);
+      this.hand(angles.minute, p.minutePointer, p.minuteWidth, this.clock.color);
+      const tip = this.hand(angles.second, p.secondPointer, p.secondWidth, this.clock.secondColor);
+      g.fillStyle = this.clock.secondColor;
+      g.beginPath();
+      g.arc(tip.x, tip.y, p.secondBall, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = this.clock.color;
+      g.beginPath();
+      g.arc(mid, mid, p.centerDot, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+
+  // src/ui/clockview.ts
+  var LOG_INTERVAL_MS = 100;
+  var ClockView = class {
+    constructor(clock) {
+      this.clock = clock;
+      this.element = document.createElement("section");
+      this.element.className = "clock";
+      this.holder = document.createElement("div");
+      this.holder.className = "clock-face";
+      const canvas = document.createElement("canvas");
+      this.holder.appendChild(canvas);
+      this.log = document.createElement("textarea");
+      this.log.className = "clock-log";
+      this.log.readOnly = true;
+      this.log.rows = 2;
+      this.element.append(this.holder, this.log);
+      this.face = new AnalogFace(canvas, clock);
+    }
+    clock;
+    element;
+    face;
+    holder;
+    log;
+    lastLog = -Infinity;
+    lastDpr = 0;
+    // Erst nach dem Einfügen in die Seite aufrufen: die Größe kommt vom Container.
+    attach() {
+      new ResizeObserver(() => this.fit()).observe(this.holder);
+      this.fit();
+    }
+    fit() {
+      const w = this.holder.clientWidth;
+      const h = this.holder.clientHeight;
+      this.lastDpr = window.devicePixelRatio || 1;
+      this.face.resize(Math.min(w, h), this.lastDpr);
+    }
+    update(now) {
+      if ((window.devicePixelRatio || 1) !== this.lastDpr) this.fit();
+      const t = zonedParts(now, this.clock.timeZone);
+      this.face.render(handAngles(t));
+      if (now - this.lastLog >= LOG_INTERVAL_MS || now < this.lastLog) {
+        this.log.value = logLine(now, this.clock.timeZone);
+        this.lastLog = now;
+      }
+    }
+  };
+
+  // src/ui/ticker.ts
+  function startTicker(callback, now = () => Date.now()) {
+    let handle = 0;
+    const frame = () => {
+      callback(now());
+      handle = requestAnimationFrame(frame);
+    };
+    handle = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(handle);
+  }
 
   // src/main.ts
   var log = document.getElementById("log");
-  if (log) {
-    log.value = `${welcome_default.trimEnd()}
+  log.value = `${welcome_default.trimEnd()}
 
 ${APP_NAME} ${APP_VERSION}`;
-  }
+  var stage = document.getElementById("stage");
+  var views = [];
+  var view = new ClockView(createClock());
+  views.push(view);
+  stage.appendChild(view.element);
+  view.attach();
+  startTicker((now) => {
+    for (const v of views) v.update(now);
+  });
 })();
 </script>
 </body>
