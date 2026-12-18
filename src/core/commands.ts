@@ -1,4 +1,5 @@
 import { colorLabel, colorNames, parseColor } from "./colors.ts";
+import { FACE_KINDS, FACE_LABELS, parseFace } from "./faces.ts";
 import type { ClocksManager } from "./manager.ts";
 import { zonedParts } from "./time.ts";
 import { pickZone, searchZones } from "./zones.ts";
@@ -6,7 +7,7 @@ import { pickZone, searchZones } from "./zones.ts";
 // Befehlstabelle: einzige Quelle für Parser, Hilfe und Autovervollständigung
 // (wie die Skriptsprache bei Grids: Objekt.Methode Parameter).
 
-export type ParamKind = "clock" | "zone" | "color" | "command";
+export type ParamKind = "clock" | "zone" | "color" | "face" | "onoff" | "command";
 
 export interface ParamDef {
   name: string;
@@ -18,6 +19,8 @@ export interface CommandContext {
   manager: ClocksManager;
   zones: readonly string[];
   now: () => number;
+  // Aussehen der Oberfläche (fehlt in reinen Kerntests)
+  look?: { modern(): boolean; setModern(on: boolean): void };
 }
 
 export interface CommandDef {
@@ -33,6 +36,8 @@ const PARAM_HELP: Record<ParamKind, string> = {
   clock: "number of a clock (see Clocks.List)",
   zone: "time zone such as Asia/Tokyo; a unique part of the name works too",
   color: "a color name (Tab lists them), #rgb or #rrggbb",
+  face: `one of: ${FACE_KINDS.join(", ")}`,
+  onoff: "on or off",
   command: "name of a command",
 };
 
@@ -123,6 +128,49 @@ export const COMMANDS: CommandDef[] = [
       const color = colorOrThrow(args[1]);
       ctx.manager.setColor(clock.id, color, "secondColor");
       return [`Clock ${clock.id}: second hand color set to ${colorLabel(color)}.`];
+    },
+  },
+  {
+    name: "Clock.SetBackground",
+    params: [
+      { name: "nr", kind: "clock" },
+      { name: "color", kind: "color" },
+    ],
+    description: "Set the background color of the clock face",
+    run(ctx, args) {
+      const clock = clockById(ctx, args[0]);
+      const color = colorOrThrow(args[1]);
+      ctx.manager.setColor(clock.id, color, "background");
+      return [`Clock ${clock.id}: background set to ${colorLabel(color)}.`];
+    },
+  },
+  {
+    name: "Clock.SetFace",
+    params: [
+      { name: "nr", kind: "clock" },
+      { name: "face", kind: "face" },
+    ],
+    description: "Set the kind of clock face (analog, numerals, roman, digital, binary)",
+    run(ctx, args) {
+      const clock = clockById(ctx, args[0]);
+      const face = parseFace(args[1]);
+      if (!face) throw new CommandError(`Unknown face "${args[1]}". Use one of: ${FACE_KINDS.join(", ")}.`);
+      ctx.manager.setFace(clock.id, face);
+      return [`Clock ${clock.id}: face set to ${face} (${FACE_LABELS[face]}).`];
+    },
+  },
+  {
+    name: "Look.Modern",
+    params: [{ name: "state", kind: "onoff", optional: true }],
+    description: "Switch the modern look on or off (without a parameter: show the current setting)",
+    run(ctx, args) {
+      if (!ctx.look) throw new CommandError("The look cannot be changed here.");
+      if (args[0] !== undefined) {
+        const v = args[0].toLowerCase();
+        if (v !== "on" && v !== "off") throw new CommandError(`Use on or off, not "${args[0]}".`);
+        ctx.look.setModern(v === "on");
+      }
+      return [`Modern look is ${ctx.look.modern() ? "on" : "off"}.`];
     },
   },
   {
@@ -290,6 +338,10 @@ export function complete(line: string, ctx: Pick<CommandContext, "manager" | "zo
       items = ctx.manager.items.map((c) => String(c.id)).filter((id) => id.startsWith(typed));
     } else if (param.kind === "color") {
       items = colorNames().filter((n) => n.startsWith(typed.toLowerCase()));
+    } else if (param.kind === "face") {
+      items = FACE_KINDS.filter((n) => n.startsWith(typed.toLowerCase()));
+    } else if (param.kind === "onoff") {
+      items = ["on", "off"].filter((n) => n.startsWith(typed.toLowerCase()));
     } else if (param.kind === "command") {
       items = commandNames(typed);
     } else {

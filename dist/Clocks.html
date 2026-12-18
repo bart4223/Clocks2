@@ -16,7 +16,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 <style>
 #controller{display:flex;gap:10px;padding:15px 10px;background:var(--bar)}
 #controller button{width:100px;padding:6px 0}
-#restore-label{margin-left:auto;align-self:center;display:flex;align-items:center;gap:6px;color:#fff;font-weight:600;cursor:pointer;user-select:none}
+#modern-label{margin-left:auto}
+#modern-label,#restore-label{align-self:center;display:flex;align-items:center;gap:6px;color:#fff;font-weight:600;cursor:pointer;user-select:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}
 .clock{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#87CEFA}
 .clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -54,12 +55,40 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .console-list[hidden]{display:none}
 .console-item{padding:3px 10px;cursor:pointer;white-space:nowrap}
 .console-item.active{background:#2d6cdf;color:#fff}
+
+/* Modern look: Checkbox in der Kopfleiste, body.modern */
+body.modern{--bg:#eef0f4;--bar:#f7f8fa;--log:#ffffff;--ink:#1d1f24;--line:rgba(120,128,140,.35);--chip:rgba(120,128,140,.16);--accent:#2d6cdf;--field:#ffffff;--btn:#ffffff;font:14px -apple-system,"SF Pro Text",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){body.modern{--bg:#15171b;--bar:#22252b;--log:#1b1d22;--ink:#e9ebf0;--field:#2b2f36;--btn:#2e323a;--chip:rgba(160,168,180,.18)}}
+body.modern #controller{gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+body.modern #controller button{width:92px;padding:7px 0;border:1px solid var(--line);border-radius:9px;background:var(--btn);color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
+body.modern #controller button:hover:not(:disabled){border-color:var(--accent)}
+body.modern #controller button:disabled{opacity:.45;cursor:default}
+body.modern #modern-label,body.modern #restore-label{color:var(--ink);font-weight:500}
+body.modern #restore-label{margin-left:14px}
+body.modern input[type=checkbox]{accent-color:var(--accent)}
+body.modern .panel{border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.2)}
+body.modern .panel-title{background:var(--bar);color:var(--ink);padding:8px 10px 4px}
+body.modern .panel-title button{background:var(--chip);color:var(--ink);border-radius:7px}
+body.modern .panel-title button:hover{background:var(--line)}
+body.modern .panel-colors{color:var(--ink);font-weight:500}
+body.modern .panel-faces button{border-radius:999px;background:var(--chip);color:var(--ink);padding:3px 10px}
+body.modern .panel-faces button:hover{background:var(--line)}
+body.modern .panel-faces button.active{background:var(--accent);color:#fff}
+body.modern .color-button{border:1px solid var(--line);border-radius:7px}
+body.modern .zone-input{border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);padding:6px 10px}
+body.modern .clock-log{border-top:1px solid var(--line)}
+body.modern #log{border:1px solid var(--line);border-radius:10px;margin:8px 10px;width:calc(100% - 20px);background:var(--log)}
+body.modern .console-line{border-top:1px solid var(--line)}
+body.modern .console-input{border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);padding:6px 10px}
+body.modern .color-popup,body.modern .zone-list,body.modern .console-list{border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.25);background:var(--field);color:var(--ink)}
+body.modern .zone-item.active,body.modern .console-item.active{background:var(--accent)}
 </style>
 <header id="controller">
   <button id="btn-add" disabled>Add</button>
   <button id="btn-show" disabled>Show</button>
   <button id="btn-close" disabled>Close</button>
   <button id="btn-console" title="Show or hide the console">Console</button>
+  <label id="modern-label" title="Switch to a more modern look"><input type="checkbox" id="chk-modern"> Modern look</label>
   <label id="restore-label" title="Remember the clocks, their time zones and positions for the next start"><input type="checkbox" id="chk-restore"> Restore clocks on start</label>
 </header>
 <main id="stage"></main>
@@ -74,7 +103,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 
   // src/core/version.ts
   var APP_NAME = "Clocks";
-  var APP_VERSION = "0.6.0 (Phase 5)";
+  var APP_VERSION = "0.7.0 (Modern look)";
 
   // src/core/faces.ts
   var FACE_KINDS = ["analog", "numerals", "roman", "digital", "binary"];
@@ -394,13 +423,14 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
   // src/core/state.ts
   var MAX_SAVED_CLOCKS = 24;
   function emptyState() {
-    return { version: 1, restore: false, clocks: [] };
+    return { version: 1, restore: false, modern: false, clocks: [] };
   }
-  function snapshotState(manager, restore) {
-    if (!restore) return emptyState();
+  function snapshotState(manager, restore, modern = false) {
+    if (!restore) return { ...emptyState(), modern };
     return {
       version: 1,
       restore: true,
+      modern,
       clocks: manager.items.slice(0, MAX_SAVED_CLOCKS).map((c) => ({
         timeZone: c.timeZone,
         color: c.color,
@@ -452,7 +482,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         });
       }
     }
-    return { version: 1, restore: o.restore === true, clocks };
+    return { version: 1, restore: o.restore === true, modern: o.modern === true, clocks };
   }
 
   // src/core/commands.ts
@@ -463,6 +493,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     zone: "time zone such as Asia/Tokyo; a unique part of the name works too",
     color: "a color name (Tab lists them), #rgb or #rrggbb",
     face: `one of: ${FACE_KINDS.join(", ")}`,
+    onoff: "on or off",
     command: "name of a command"
   };
   var pad22 = (n) => String(n).padStart(2, "0");
@@ -575,6 +606,20 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         if (!face) throw new CommandError(`Unknown face "${args[1]}". Use one of: ${FACE_KINDS.join(", ")}.`);
         ctx.manager.setFace(clock.id, face);
         return [`Clock ${clock.id}: face set to ${face} (${FACE_LABELS[face]}).`];
+      }
+    },
+    {
+      name: "Look.Modern",
+      params: [{ name: "state", kind: "onoff", optional: true }],
+      description: "Switch the modern look on or off (without a parameter: show the current setting)",
+      run(ctx, args) {
+        if (!ctx.look) throw new CommandError("The look cannot be changed here.");
+        if (args[0] !== void 0) {
+          const v = args[0].toLowerCase();
+          if (v !== "on" && v !== "off") throw new CommandError(`Use on or off, not "${args[0]}".`);
+          ctx.look.setModern(v === "on");
+        }
+        return [`Modern look is ${ctx.look.modern() ? "on" : "off"}.`];
       }
     },
     {
@@ -722,6 +767,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         items = colorNames().filter((n) => n.startsWith(typed.toLowerCase()));
       } else if (param.kind === "face") {
         items = FACE_KINDS.filter((n) => n.startsWith(typed.toLowerCase()));
+      } else if (param.kind === "onoff") {
+        items = ["on", "off"].filter((n) => n.startsWith(typed.toLowerCase()));
       } else if (param.kind === "command") {
         items = commandNames(typed);
       } else {
@@ -1024,6 +1071,12 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
               actions.toggleConsole();
               refresh();
             }
+          },
+          {
+            label: "Modern Look",
+            type: "checkbox",
+            checked: actions.modernOn(),
+            click: () => actions.setModern(!actions.modernOn())
           },
           {
             label: "Restore Clocks on Start",
@@ -1752,6 +1805,20 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     const btnClose = document.getElementById("btn-close");
     const btnConsole = document.getElementById("btn-console");
     const chkRestore = document.getElementById("chk-restore");
+    const chkModern = document.getElementById("chk-modern");
+    let modernChanged = () => {
+    };
+    const applyModern = (on) => {
+      chkModern.checked = on;
+      document.body.classList.toggle("modern", on);
+    };
+    const look = {
+      modern: () => chkModern.checked,
+      setModern: (on) => {
+        applyModern(on);
+        modernChanged();
+      }
+    };
     const stage = document.getElementById("stage");
     const manager = new ClocksManager();
     const zones = allTimeZones();
@@ -1790,7 +1857,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
     const consoleView = new ConsoleView(
       document.getElementById("console"),
       document.getElementById("log"),
-      { manager, zones, now: () => Date.now() },
+      { manager, zones, now: () => Date.now(), look },
       options.intro
     );
     btnConsole.addEventListener("click", () => consoleView.toggle());
@@ -1814,13 +1881,14 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       const saved = await store.load();
       let lastKey = stateKey(saved ?? emptyState());
       if (saved) {
+        applyModern(saved.modern);
         chkRestore.checked = saved.restore;
         if (saved.restore && !manager.hasItems()) manager.load(saved.clocks);
       }
       let timer = 0;
       const flush = () => {
         window.clearTimeout(timer);
-        const state = snapshotState(manager, chkRestore.checked);
+        const state = snapshotState(manager, chkRestore.checked, chkModern.checked);
         const key = stateKey(state);
         if (key === lastKey) return;
         lastKey = key;
@@ -1832,6 +1900,11 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
       };
       manager.onChange(schedule);
       manager.onLayout(schedule);
+      modernChanged = () => {
+        flush();
+        menu?.refreshMenu();
+      };
+      chkModern.addEventListener("change", () => look.setModern(chkModern.checked));
       chkRestore.addEventListener("change", () => {
         flush();
         menu?.refreshMenu();
@@ -1847,6 +1920,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
         closeAll: () => manager.closeAll(),
         toggleConsole: () => consoleView.toggle(),
         consoleVisible: () => consoleView.visible,
+        modernOn: () => chkModern.checked,
+        setModern: (on) => look.setModern(on),
         restoreOn: () => chkRestore.checked,
         setRestore: (on) => {
           chkRestore.checked = on;

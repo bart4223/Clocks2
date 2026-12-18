@@ -43,6 +43,10 @@ Plan: `clocks_plan.md`. Status: ⬜ open · 🔶 in progress · ✅ done
 - **Milestone:** every clock can show its own kind of face, in its own colors
 - ⬜ Left for later: more ideas (e.g. 12/24 h, date line, sweeping vs. ticking second hand)
 
+## Extra – Modern look ✅
+- ✅ Checkbox "Modern look" in the controller bar (like in Classify): rounded panels and pill buttons, soft shadows, light and dark; the setting is remembered even without "Restore clocks on start"
+- ✅ Console command `Look.Modern [on|off]` and a "Modern Look" item in the Clocks menu of the Mac app (stays in sync with the checkbox); 71 tests, `tools/check_look.py`
+
 ## Wrap-up – Wiki ✅
 - ✅ One GIF per phase (1–5), 640×480, recorded from the finished app with `tools/make_gifs.py`
 - ✅ `wiki/wiki.md` with the English headings matching this file (Phase 0 has nothing to show)

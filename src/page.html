@@ -16,6 +16,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 <style>
 #controller{display:flex;gap:10px;padding:15px 10px;background:var(--bar)}
 #controller button{width:100px;padding:6px 0}
+#modern-label{margin-left:auto}
+#modern-label,#restore-label{align-self:center;display:flex;align-items:center;gap:6px;color:#fff;font-weight:600;cursor:pointer;user-select:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}
 .clock{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#87CEFA}
 .clock-face{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -29,6 +31,17 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .panel-title button{border:0;border-radius:4px;background:#8a8f98;color:#fff;padding:2px 7px;cursor:pointer;font:inherit}
 .panel-title button:hover{background:#a3a8b1}
 .zonebar{padding:6px 8px;background:var(--bar)}
+.panel-faces{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 6px;background:var(--bar)}
+.panel-faces button{border:0;border-radius:4px;background:#8a8f98;color:#fff;padding:2px 8px;cursor:pointer;font:inherit;font-size:12px}
+.panel-faces button:hover{background:#a3a8b1}
+.panel-faces button.active{background:#1a73e8}
+.panel-colors{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 8px 6px;background:var(--bar);color:#fff;font-weight:600}
+.panel-color{display:flex;align-items:center;gap:6px}
+.color-button{width:36px;height:22px;padding:0;border:2px solid #fff;border-radius:3px;cursor:pointer}
+.color-popup{position:fixed;z-index:100000;display:grid;grid-template-columns:repeat(8,22px);gap:4px;padding:8px;background:#fff;color:#111;border:1px solid #666;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.color-swatch{width:22px;height:22px;padding:0;border:1px solid #888;border-radius:3px;cursor:pointer}
+.color-swatch.selected{outline:2px solid #1a73e8;outline-offset:1px}
+.color-other{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer}
 .zone-input{box-sizing:border-box;width:100%;padding:4px 6px;font:inherit}
 .zone-list{position:fixed;z-index:100000;max-height:220px;overflow:auto;background:#fff;color:#111;border:1px solid #666;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .zone-list[hidden]{display:none}
@@ -42,12 +55,41 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 .console-list[hidden]{display:none}
 .console-item{padding:3px 10px;cursor:pointer;white-space:nowrap}
 .console-item.active{background:#2d6cdf;color:#fff}
+
+/* Modern look: Checkbox in der Kopfleiste, body.modern */
+body.modern{--bg:#eef0f4;--bar:#f7f8fa;--log:#ffffff;--ink:#1d1f24;--line:rgba(120,128,140,.35);--chip:rgba(120,128,140,.16);--accent:#2d6cdf;--field:#ffffff;--btn:#ffffff;font:14px -apple-system,"SF Pro Text",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){body.modern{--bg:#15171b;--bar:#22252b;--log:#1b1d22;--ink:#e9ebf0;--field:#2b2f36;--btn:#2e323a;--chip:rgba(160,168,180,.18)}}
+body.modern #controller{gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+body.modern #controller button{width:92px;padding:7px 0;border:1px solid var(--line);border-radius:9px;background:var(--btn);color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
+body.modern #controller button:hover:not(:disabled){border-color:var(--accent)}
+body.modern #controller button:disabled{opacity:.45;cursor:default}
+body.modern #modern-label,body.modern #restore-label{color:var(--ink);font-weight:500}
+body.modern #restore-label{margin-left:14px}
+body.modern input[type=checkbox]{accent-color:var(--accent)}
+body.modern .panel{border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.2)}
+body.modern .panel-title{background:var(--bar);color:var(--ink);padding:8px 10px 4px}
+body.modern .panel-title button{background:var(--chip);color:var(--ink);border-radius:7px}
+body.modern .panel-title button:hover{background:var(--line)}
+body.modern .panel-colors{color:var(--ink);font-weight:500}
+body.modern .panel-faces button{border-radius:999px;background:var(--chip);color:var(--ink);padding:3px 10px}
+body.modern .panel-faces button:hover{background:var(--line)}
+body.modern .panel-faces button.active{background:var(--accent);color:#fff}
+body.modern .color-button{border:1px solid var(--line);border-radius:7px}
+body.modern .zone-input{border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);padding:6px 10px}
+body.modern .clock-log{border-top:1px solid var(--line)}
+body.modern #log{border:1px solid var(--line);border-radius:10px;margin:8px 10px;width:calc(100% - 20px);background:var(--log)}
+body.modern .console-line{border-top:1px solid var(--line)}
+body.modern .console-input{border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);padding:6px 10px}
+body.modern .color-popup,body.modern .zone-list,body.modern .console-list{border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.25);background:var(--field);color:var(--ink)}
+body.modern .zone-item.active,body.modern .console-item.active{background:var(--accent)}
 </style>
 <header id="controller">
   <button id="btn-add" disabled>Add</button>
   <button id="btn-show" disabled>Show</button>
   <button id="btn-close" disabled>Close</button>
   <button id="btn-console" title="Show or hide the console">Console</button>
+  <label id="modern-label" title="Switch to a more modern look"><input type="checkbox" id="chk-modern"> Modern look</label>
+  <label id="restore-label" title="Remember the clocks, their time zones and positions for the next start"><input type="checkbox" id="chk-restore"> Restore clocks on start</label>
 </header>
 <main id="stage"></main>
 <section id="console">

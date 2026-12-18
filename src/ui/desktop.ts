@@ -6,6 +6,8 @@ export interface DesktopActions {
   closeAll(): void;
   toggleConsole(): void;
   consoleVisible(): boolean;
+  modernOn(): boolean;
+  setModern(on: boolean): void;
   restoreOn(): boolean;
   setRestore(on: boolean): void;
 }
@@ -47,6 +49,12 @@ export async function setupDesktop(actions: DesktopActions): Promise<{ refreshMe
             actions.toggleConsole();
             refresh();
           },
+        },
+        {
+          label: "Modern Look",
+          type: "checkbox",
+          checked: actions.modernOn(),
+          click: () => actions.setModern(!actions.modernOn()),
         },
         {
           label: "Restore Clocks on Start",

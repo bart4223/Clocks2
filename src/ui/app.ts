@@ -18,6 +18,20 @@ export function startApp(options: AppOptions): void {
   const btnClose = document.getElementById("btn-close") as HTMLButtonElement;
   const btnConsole = document.getElementById("btn-console") as HTMLButtonElement;
   const chkRestore = document.getElementById("chk-restore") as HTMLInputElement;
+  const chkModern = document.getElementById("chk-modern") as HTMLInputElement;
+  // Aussehen: body.modern; Speichern/Menü hängen sich später an modernChanged
+  let modernChanged = (): void => {};
+  const applyModern = (on: boolean): void => {
+    chkModern.checked = on;
+    document.body.classList.toggle("modern", on);
+  };
+  const look = {
+    modern: () => chkModern.checked,
+    setModern: (on: boolean): void => {
+      applyModern(on);
+      modernChanged();
+    },
+  };
   const stage = document.getElementById("stage") as HTMLElement;
 
   const manager = new ClocksManager();
@@ -39,6 +53,10 @@ export function startApp(options: AppOptions): void {
           onClose: () => manager.setVisible(clock.id, false),
           onRemove: () => manager.remove(clock.id),
           onZone: (zone) => manager.setTimeZone(clock.id, zone),
+          onColor: (color) => manager.setColor(clock.id, color),
+          onSecondColor: (color) => manager.setColor(clock.id, color, "secondColor"),
+          onFace: (face) => manager.setFace(clock.id, face),
+          onBackground: (color) => manager.setColor(clock.id, color, "background"),
           onBounds: (b) => manager.setBounds(clock.id, b),
           onFocus: () => ++z,
         });
@@ -56,7 +74,7 @@ export function startApp(options: AppOptions): void {
   const consoleView = new ConsoleView(
     document.getElementById("console") as HTMLElement,
     document.getElementById("log") as HTMLTextAreaElement,
-    { manager, zones, now: () => Date.now() },
+    { manager, zones, now: () => Date.now(), look },
     options.intro,
   );
   btnConsole.addEventListener("click", () => consoleView.toggle());
@@ -85,13 +103,14 @@ export function startApp(options: AppOptions): void {
     const saved = await store.load();
     let lastKey = stateKey(saved ?? emptyState());
     if (saved) {
+      applyModern(saved.modern);
       chkRestore.checked = saved.restore;
       if (saved.restore && !manager.hasItems()) manager.load(saved.clocks);
     }
     let timer = 0;
     const flush = (): void => {
       window.clearTimeout(timer);
-      const state = snapshotState(manager, chkRestore.checked);
+      const state = snapshotState(manager, chkRestore.checked, chkModern.checked);
       const key = stateKey(state);
       if (key === lastKey) return;
       lastKey = key;
@@ -103,6 +122,11 @@ export function startApp(options: AppOptions): void {
     };
     manager.onChange(schedule);
     manager.onLayout(schedule);
+    modernChanged = (): void => {
+      flush();
+      menu?.refreshMenu();
+    };
+    chkModern.addEventListener("change", () => look.setModern(chkModern.checked));
     chkRestore.addEventListener("change", () => {
       flush();
       menu?.refreshMenu();
@@ -119,6 +143,8 @@ export function startApp(options: AppOptions): void {
       closeAll: () => manager.closeAll(),
       toggleConsole: () => consoleView.toggle(),
       consoleVisible: () => consoleView.visible,
+      modernOn: () => chkModern.checked,
+      setModern: (on) => look.setModern(on),
       restoreOn: () => chkRestore.checked,
       setRestore: (on) => {
         chkRestore.checked = on;
